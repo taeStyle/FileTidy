@@ -21,7 +21,14 @@ enum Tool: String, CaseIterable, Identifiable {
 func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
 
 @MainActor final class Model: ObservableObject {
-    @Published var sources: [String] { didSet { if sources != oldValue { defaults.set(sources, forKey: "sources"); clearResults() } } }
+    @Published var sources: [String] {
+        didSet {
+            guard sources != oldValue else { return }
+            defaults.set(sources, forKey: "sources")
+            // 폴더를 빼기만 했으면 남은 폴더의 사진은 그대로 보여준다.
+            if !sources.isEmpty, Set(sources).isSubset(of: oldValue) { plan = nil; outcome = nil; keepPhotos(inside(sources)) } else { clearResults() }
+        }
+    }
     @Published var settings: Settings { didSet { if settings != oldValue { store(settings, "settings"); plan = nil } } }
     @Published var saved: [String: Settings] { didSet { store(saved, "saved") } }
     @Published var tool: Tool? = .organize
@@ -48,6 +55,10 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
     }
     private func store<T: Encodable>(_ v: T, _ k: String) { defaults.set(try? JSONEncoder().encode(v), forKey: k) }
     private func clearResults() { plan = nil; outcome = nil; photos = nil; groups = nil; picked = []; spared = [] }
+    private func keepPhotos(_ keep: (FileItem) -> Bool) {
+        photos = photos?.filter(keep)
+        if let g = groups { (groups, picked) = narrow(g, picked: picked, keep: keep) }
+    }
 
     func addFolders(_ urls: [URL]) {
         for u in urls where (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true && !sources.contains(u.path) { sources.append(u.path) }
@@ -125,9 +136,7 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
             return (try moveToTrash(safe, job: job), files.count - safe.count)
         }) { o, skipped in
             let gone = Set(o.done.map(\.item.id))
-            self.photos?.removeAll { gone.contains($0.id) }
-            self.groups = self.groups?.map { $0.filter { !gone.contains($0.id) } }.filter { $0.count > 1 }
-            self.picked.subtract(gone)
+            self.keepPhotos { !gone.contains($0.id) }
             self.plan = nil
             self.message = "사진 \(o.done.count)장(\(bytes(o.bytes)))을 휴지통으로 옮겼습니다." + (o.failed.isEmpty ? "" : "\n\(o.failed.count)장은 옮기지 못했습니다: \(o.failed[0].reason)")
                 + (skipped == 0 ? "" : "\n남길 사진이 없어졌거나 바뀐 묶음의 \(skipped)장은 그대로 뒀습니다.")

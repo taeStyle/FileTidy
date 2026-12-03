@@ -598,5 +598,19 @@ func safeToTrash(_ files: [FileItem], in groups: [[FileItem]]) -> [FileItem] {
     }
 }
 
+/// 폴더를 뺐을 때 결과에 남길 파일. 겹치는 다른 폴더에 아직 들어 있으면 남긴다.
+func inside(_ folders: [String]) -> (FileItem) -> Bool {
+    let roots = folders.map(realPath)
+    return { f in roots.contains { isInside(f.url.path, $0) } }
+}
+
+/// keep 인 사진만 남기고 한 장뿐인 묶음은 없앤다. 남길 사진이 빠진 묶음은 가장 큰 사진을 새로 남긴다.
+func narrow(_ groups: [[FileItem]], picked: Set<String>, keep: (FileItem) -> Bool) -> (groups: [[FileItem]], picked: Set<String>) {
+    let left = groups.map { $0.filter(keep) }.filter { $0.count > 1 }
+    var p = picked.intersection(left.joined().map(\.id))
+    for g in left where g.allSatisfy({ p.contains($0.id) }) { p.remove(g[0].id) }
+    return (left, p)
+}
+
 /// 가로·세로 방향과 상관없이 두 변이 모두 기준 이하인 사진. 해상도를 못 읽은 사진은 고르지 않는다.
 func isSmall(_ f: FileItem, _ long: Int, _ short: Int) -> Bool { f.long > 0 && f.long <= long && f.short <= short }

@@ -133,6 +133,13 @@ func picture(_ path: String, _ w: Int, _ h: Int, seed: Int, quality: Double = 0.
         let rest = g.flatMap { $0.dropFirst() }
         check(safeToTrash(rest, in: g).count == 60, "가장 큰 사진만 남기기")
         check(safeToTrash(g[0], in: g).isEmpty, "묶음 전체는 버리지 않음")
+        // 대상 폴더를 하나 빼면 그 폴더의 사진만 결과에서 빠진다
+        func at(_ p: String) -> FileItem { FileItem(url: URL(fileURLWithPath: p), size: 1, modified: Date(), kind: .photo) }
+        let two = [[at("/없음/가/1"), at("/없음/나/1"), at("/없음/나/2")], [at("/없음/가/3"), at("/없음/나/3")], [at("/없음/나2/4"), at("/없음/나/4"), at("/없음/나/5")]]
+        let n = narrow(two, picked: Set(two.flatMap { $0.dropFirst().map(\.id) }), keep: inside(["/없음/나"]))
+        check(n.groups.map { $0.map(\.id) } == [["/없음/나/1", "/없음/나/2"], ["/없음/나/4", "/없음/나/5"]], "뺀 폴더의 사진만 빠짐", n.groups)
+        check(n.picked == ["/없음/나/2", "/없음/나/5"], "남길 사진이 빠지면 다음으로 큰 사진을 남김", n.picked)
+        check(narrow(g, picked: [], keep: inside([sim])).groups == g && narrow(g, picked: [], keep: inside([sim, sim + "/하위"])).groups == g, "남은 폴더의 결과는 그대로")
         try fm.removeItem(at: g[0][0].url)
         check(safeToTrash(rest, in: g).count == 60 - (g[0].count - 1), "남길 사진이 없어진 묶음은 건드리지 않음")
         // 다른 드라이브로 이동 (./test.sh 가 만든 임시 디스크)
