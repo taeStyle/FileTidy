@@ -472,28 +472,23 @@ let peekHint = "더블클릭하면 열리고, 세 손가락으로 탭하거나 �
     var list: [URL] = []
     var opened = Date.distantPast
     let areas = NSHashTable<PeekArea>.weakObjects()
-    static let tap = NSEvent.EventTypeMask(rawValue: 1 << NSEvent.EventType.quickLook.rawValue)
 
     private init() {
-        NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, Self.tap]) { e in self.handle(e) ? nil : e }
+        NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { e in self.handle(e) ? nil : e }
     }
     /// 처리했으면 true. 나머지는 평소처럼 버튼으로 간다.
     private func handle(_ e: NSEvent) -> Bool {
         guard let w = e.window, w.attachedSheet == nil else { return false }
-        switch e.type {
-        case .keyDown:
+        if e.type == .keyDown {
             guard e.charactersIgnoringModifiers == " ", !(w.firstResponder is NSText), let a = area(at: w.mouseLocationOutsideOfEventStream, in: w) else { return false }
             if !e.isARepeat { show(a) }
-        case .leftMouseDown:
+        } else {
             guard e.clickCount > 1, let a = area(at: e.locationInWindow, in: w) else { return false }
             if e.clickCount == 2 {
                 a.undoClick() // 첫 번째 클릭으로 바뀐 선택을 되돌린다
                 opened = Date()
                 NSWorkspace.shared.open(a.url)
             }
-        default:
-            guard let a = area(at: e.locationInWindow, in: w) else { return false }
-            show(a)
         }
         return true
     }
@@ -508,11 +503,12 @@ struct PeekPanel: ViewModifier {
     func body(content: Content) -> some View { content.quickLookPreview($peek.url, in: peek.list) }
 }
 
-/// 사진이 화면 어디에 있는지 알려준다. 클릭은 받지 않는다.
+/// 사진이 화면 어디에 있는지 알려주고, 세 손가락 탭만 직접 받는다. (macOS 가 이 신호는 이벤트 감시를 거치지 않고 창으로 바로 보낸다)
 final class PeekArea: NSView {
     var url = URL(fileURLWithPath: "/"), list: [URL] = []
     var undoClick: () -> Void = {}
-    override func hitTest(_ p: NSPoint) -> NSView? { nil }
+    override func hitTest(_ p: NSPoint) -> NSView? { [.quickLook, .systemDefined].contains(NSApp.currentEvent?.type) ? super.hitTest(p) : nil }
+    override func quickLook(with e: NSEvent) { Peek.shared.show(self) }
 }
 
 struct PeekLayer: NSViewRepresentable {
