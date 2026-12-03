@@ -589,5 +589,14 @@ func similarGroups(_ input: [FileItem], loose: Bool, job: Job) -> [[FileItem]] {
     return job.cancelled ? [] : out
 }
 
+/// 버릴 사진 중에서, 같은 묶음에 남을 사진이 지금도 실제로 있는 것만 고른다.
+func safeToTrash(_ files: [FileItem], in groups: [[FileItem]]) -> [FileItem] {
+    let ids = Set(files.map(\.id))
+    return groups.flatMap { g -> [FileItem] in
+        let keeps = g.contains { !ids.contains($0.id) && fileStamp($0.url.path)?.size == $0.size }
+        return keeps ? g.filter { ids.contains($0.id) } : []
+    }
+}
+
 /// 가로·세로 방향과 상관없이 두 변이 모두 기준 이하인 사진. 해상도를 못 읽은 사진은 고르지 않는다.
 func isSmall(_ f: FileItem, _ long: Int, _ short: Int) -> Bool { f.long > 0 && f.long <= long && f.short <= short }

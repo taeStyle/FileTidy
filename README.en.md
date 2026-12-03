@@ -21,7 +21,7 @@ I had tens of thousands of photos and videos piled up across many folders, and I
 - Save settings you use often, and export the result as CSV.
 
 ### Similar photos (비슷한 사진)
-Groups copies of the same photo that differ only in size or quality. The largest one is kept, and you choose which ones go to the Trash.
+Groups copies of the same photo that differ only in size or quality. The largest one is kept, and you choose which ones go to the Trash. To clean up every group at once, click **가장 큰 사진만 남기고 모두 휴지통으로** (keep only the largest and move the rest to the Trash).
 
 ![The similar photos screen](docs/similar.png)
 

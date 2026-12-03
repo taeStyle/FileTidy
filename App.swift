@@ -118,14 +118,19 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
     var similarToTrash: [FileItem] {
         (groups ?? []).flatMap { g -> [FileItem] in let t = g.filter { picked.contains($0.id) }; return t.count < g.count ? t : [] }
     }
-    func trash(_ files: [FileItem]) {
-        run("휴지통으로 옮기는 중…", { try moveToTrash(files, job: $0) }) { o in
+    /// 비슷한 사진이면 groups 를 넘겨, 묶음마다 한 장이 남는지 옮기기 직전에 다시 확인한다.
+    func trash(_ files: [FileItem], groups: [[FileItem]]? = nil) {
+        run("휴지통으로 옮기는 중…", { job -> (Outcome, Int) in
+            let safe = groups.map { safeToTrash(files, in: $0) } ?? files
+            return (try moveToTrash(safe, job: job), files.count - safe.count)
+        }) { o, skipped in
             let gone = Set(o.done.map(\.item.id))
             self.photos?.removeAll { gone.contains($0.id) }
             self.groups = self.groups?.map { $0.filter { !gone.contains($0.id) } }.filter { $0.count > 1 }
             self.picked.subtract(gone)
             self.plan = nil
             self.message = "사진 \(o.done.count)장(\(bytes(o.bytes)))을 휴지통으로 옮겼습니다." + (o.failed.isEmpty ? "" : "\n\(o.failed.count)장은 옮기지 못했습니다: \(o.failed[0].reason)")
+                + (skipped == 0 ? "" : "\n남길 사진이 없어졌거나 바뀐 묶음의 \(skipped)장은 그대로 뒀습니다.")
         }
     }
     func undo() {
@@ -474,17 +479,18 @@ struct PhotoCell: View {
 struct TrashBar: View {
     @ObservedObject var m: Model
     let files: [FileItem]
+    var groups: [[FileItem]]?
     @State private var ask = false
     var body: some View {
         Divider()
         HStack {
             Text("사진을 누르면 남길지 휴지통으로 보낼지 바뀝니다.").foregroundStyle(.secondary)
             Spacer()
-            Button("\(files.count.formatted())장을 휴지통으로 (\(bytes(files.reduce(0) { $0 + $1.size })))") { ask = true }.disabled(files.isEmpty)
+            Button("선택한 \(files.count.formatted())장을 휴지통으로 (\(bytes(files.reduce(0) { $0 + $1.size })))") { ask = true }.disabled(files.isEmpty)
         }
         .padding(12)
         .confirmationDialog("사진 \(files.count.formatted())장을 휴지통으로 옮길까요?", isPresented: $ask) {
-            Button("휴지통으로 옮기기", role: .destructive) { m.trash(files) }
+            Button("휴지통으로 옮기기", role: .destructive) { m.trash(files, groups: groups) }
         } message: { Text("휴지통을 비우기 전까지 되돌릴 수 있습니다.") }
     }
 }
@@ -494,6 +500,7 @@ struct TrashBar: View {
 struct SimilarView: View {
     @ObservedObject var m: Model
     @AppStorage("loose") private var loose = false
+    @State private var askAll = false
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -503,9 +510,21 @@ struct SimilarView: View {
             }.padding(12)
             if let g = m.groups {
                 if g.isEmpty { ContentUnavailableView("비슷한 사진이 없습니다", systemImage: "checkmark.circle") } else {
+                    let rest = g.flatMap { $0.dropFirst() }
+                    HStack {
+                        Text("비슷한 사진 \(g.count.formatted())묶음. 맨 왼쪽이 가장 큰 사진입니다.").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("가장 큰 사진만 남기고 모두 휴지통으로") { askAll = true }.buttonStyle(.borderedProminent)
+                    }
+                    .padding(.horizontal, 12).padding(.bottom, 12)
+                    .confirmationDialog("묶음마다 맨 왼쪽 사진만 남기고 \(rest.count.formatted())장을 휴지통으로 옮길까요?", isPresented: $askAll) {
+                        Button("휴지통으로 옮기기", role: .destructive) { m.trash(rest, groups: g) }
+                    } message: {
+                        Text("직접 고른 것과 상관없이 나머지를 모두 옮깁니다. 휴지통을 비우기 전까지 되돌릴 수 있습니다.\n\"조금 다른 사진까지\"로 찾았다면 다른 사진이 섞여 있을 수 있으니 먼저 훑어보세요.")
+                    }
+                    Divider()
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14) {
-                            Text("비슷한 사진 \(g.count.formatted())묶음을 찾았습니다. 맨 왼쪽이 가장 큰 사진입니다.").foregroundStyle(.secondary)
                             ForEach(g, id: \.[0].id) { group in
                                 ScrollView(.horizontal) {
                                     HStack { ForEach(group) { f in PhotoCell(f: f, trash: m.picked.contains(f.id)) { m.togglePick(f, in: group) } } }
@@ -514,7 +533,7 @@ struct SimilarView: View {
                             }
                         }.padding(16)
                     }
-                    TrashBar(m: m, files: m.similarToTrash)
+                    TrashBar(m: m, files: m.similarToTrash, groups: g)
                 }
             } else {
                 ContentUnavailableView("비슷한 사진 찾기", systemImage: "photo.on.rectangle", description: Text("같은 사진을 묶어 보여주고, 남길 사진을 고르게 합니다.\n사진 3만 장에 2~3분쯤 걸립니다."))

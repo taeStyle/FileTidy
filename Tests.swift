@@ -130,6 +130,11 @@ func picture(_ path: String, _ w: Int, _ h: Int, seed: Int, quality: Double = 0.
         func id(_ f: FileItem) -> String { String(f.url.lastPathComponent.split(separator: "-")[0]) }
         check(g.count == 40 && g.allSatisfy { Set($0.map(id)).count == 1 } && g.reduce(0) { $0 + $1.count } == 100, "비슷한 사진 묶기", (g.count, g.reduce(0) { $0 + $1.count }))
         check(g.allSatisfy { $0[0].width == 1600 }, "가장 큰 사진을 남김")
+        let rest = g.flatMap { $0.dropFirst() }
+        check(safeToTrash(rest, in: g).count == 60, "가장 큰 사진만 남기기")
+        check(safeToTrash(g[0], in: g).isEmpty, "묶음 전체는 버리지 않음")
+        try fm.removeItem(at: g[0][0].url)
+        check(safeToTrash(rest, in: g).count == 60 - (g[0].count - 1), "남길 사진이 없어진 묶음은 건드리지 않음")
         // 다른 드라이브로 이동 (./test.sh 가 만든 임시 디스크)
         if CommandLine.arguments.count > 1 {
             let disk = CommandLine.arguments[1], from = base + "/이동원본"
