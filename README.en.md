@@ -28,6 +28,9 @@ Groups copies of the same photo that differ only in size or quality. The largest
 ### Small photos (작은 사진)
 Finds photos no larger than 320×240, 640×480, HD, Full HD or a size you enter, and moves them to the Trash.
 
+### Open and preview
+In any menu, double-click a photo in the results to open it. Tap it with three fingers, or point at it and press Space, to preview it with Quick Look.
+
 ## Safety
 
 - The default is **copy**, which keeps your originals.

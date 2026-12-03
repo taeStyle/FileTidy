@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -124,7 +125,12 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
     func togglePick(_ f: FileItem, in group: [FileItem]) {
         if picked.contains(f.id) { picked.remove(f.id) }
         else if group.filter({ !picked.contains($0.id) }).count > 1 { picked.insert(f.id) }
-        else { message = "묶음마다 사진을 한 장은 남겨야 합니다." }
+        else {
+            let clicked = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval) { // 더블클릭해서 여는 중이면 알리지 않는다
+                if Peek.shared.opened < clicked { self.message = "묶음마다 사진을 한 장은 남겨야 합니다." }
+            }
+        }
     }
     var similarToTrash: [FileItem] {
         (groups ?? []).flatMap { g -> [FileItem] in let t = g.filter { picked.contains($0.id) }; return t.count < g.count ? t : [] }
@@ -196,6 +202,7 @@ struct ContentView: View {
         }
         .navigationTitle((m.tool ?? .organize).title)
         .frame(minWidth: 860, minHeight: 640)
+        .modifier(PeekPanel())
         .dropDestination(for: URL.self) { urls, _ in guard !m.busy else { return false }; m.addFolders(urls); return true }
         .alert("알림", isPresented: Binding(get: { m.message != nil }, set: { if !$0 { m.message = nil } })) { Button("확인") {} } message: { Text(m.message ?? "") }
         .confirmationDialog("마지막 작업을 되돌릴까요?", isPresented: $askUndo) { Button("되돌리기") { m.undo() } } message: {
@@ -382,13 +389,26 @@ struct KindRow: View {
     }
 }
 
+/// 폴더 목록과, 고른 폴더에 들어가는 파일들
 struct FolderTable: View {
     let rows: [FolderSum]
+    let entries: [Entry]
+    let url: (Entry) -> URL
+    @State private var picked: String?
     var body: some View {
-        Table(rows) {
+        let files = entries.filter { $0.folder == picked }.map { (item: $0.item, url: url($0)) }
+        let all = files.map(\.url)
+        Table(rows, selection: $picked) {
             TableColumn("폴더") { Text($0.folder.isEmpty ? "저장할 폴더" : $0.folder.replacingOccurrences(of: "/", with: " / ")) }
             TableColumn("파일") { Text($0.count.formatted()).monospacedDigit() }.width(80)
             TableColumn("용량") { Text(bytes($0.bytes)).monospacedDigit() }.width(100)
+        }
+        .onAppear { picked = picked ?? rows.first?.id }
+        if !files.isEmpty {
+            ScrollView(.horizontal) {
+                LazyHStack { ForEach(files, id: \.url) { f in FileCell(url: f.url, size: f.item.size, all: all) } }
+            }.frame(height: 150)
+            Text(peekHint).font(.callout).foregroundStyle(.secondary)
         }
     }
 }
@@ -407,7 +427,7 @@ struct PlanView: View {
                 if p.tooFine { Text("파일이 한두 개뿐인 폴더가 많습니다. 분류 기준을 줄여 보세요.").foregroundStyle(.orange) }
                 if p.need > p.free { Text("공간이 부족합니다. \(bytes(p.need))가 필요한데 \(bytes(p.free))만 남아 있습니다.").foregroundStyle(.red) }
             }.foregroundStyle(.secondary)
-            FolderTable(rows: p.folders)
+            FolderTable(rows: p.folders, entries: p.entries) { $0.item.url }
             HStack {
                 Button("설정으로 돌아가기") { m.plan = nil }
                 Spacer()
@@ -424,7 +444,7 @@ struct ResultView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(o.cancelled ? "중간에 멈췄습니다" : "정리를 마쳤습니다").font(.title2)
             Text("파일 \(o.done.count.formatted())개, \(bytes(o.bytes))를 정리했습니다." + (o.failed.isEmpty ? "" : " \(o.failed.count.formatted())개는 실패했습니다.")).foregroundStyle(.secondary)
-            FolderTable(rows: o.folders)
+            FolderTable(rows: o.folders, entries: o.done) { URL(fileURLWithPath: m.settings.dest).appendingPathComponent($0.folder).appendingPathComponent($0.name) }
             if !o.failed.isEmpty {
                 Text("실패한 파일").fontWeight(.medium)
                 List(Array(o.failed.enumerated()), id: \.offset) { _, f in
@@ -441,7 +461,80 @@ struct ResultView: View {
     }
 }
 
-// MARK: - 사진 미리보기
+// MARK: - 열기와 미리보기
+
+let peekHint = "더블클릭하면 열리고, 세 손가락으로 탭하거나 스페이스바를 누르면 미리보기가 나옵니다."
+
+/// 사진 위에서 더블클릭, 세 손가락 탭, 스페이스바를 쓰면 그 사진을 열거나 미리본다.
+@MainActor final class Peek: ObservableObject {
+    static let shared = Peek()
+    @Published var url: URL?
+    var list: [URL] = []
+    var opened = Date.distantPast
+    let areas = NSHashTable<PeekArea>.weakObjects()
+    static let tap = NSEvent.EventTypeMask(rawValue: 1 << NSEvent.EventType.quickLook.rawValue)
+
+    private init() {
+        NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, Self.tap]) { e in self.handle(e) ? nil : e }
+    }
+    /// 처리했으면 true. 나머지는 평소처럼 버튼으로 간다.
+    private func handle(_ e: NSEvent) -> Bool {
+        guard let w = e.window, w.attachedSheet == nil else { return false }
+        switch e.type {
+        case .keyDown:
+            guard e.charactersIgnoringModifiers == " ", !(w.firstResponder is NSText), let a = area(at: w.mouseLocationOutsideOfEventStream, in: w) else { return false }
+            if !e.isARepeat { show(a) }
+        case .leftMouseDown:
+            guard e.clickCount > 1, let a = area(at: e.locationInWindow, in: w) else { return false }
+            if e.clickCount == 2 {
+                a.undoClick() // 첫 번째 클릭으로 바뀐 선택을 되돌린다
+                opened = Date()
+                NSWorkspace.shared.open(a.url)
+            }
+        default:
+            guard let a = area(at: e.locationInWindow, in: w) else { return false }
+            show(a)
+        }
+        return true
+    }
+    func area(at p: NSPoint, in w: NSWindow) -> PeekArea? {
+        areas.allObjects.first { $0.window === w && $0.visibleRect.intersection($0.bounds).contains($0.convert(p, from: nil)) }
+    }
+    func show(_ a: PeekArea) { list = a.list; url = a.url }
+}
+
+struct PeekPanel: ViewModifier {
+    @ObservedObject var peek = Peek.shared
+    func body(content: Content) -> some View { content.quickLookPreview($peek.url, in: peek.list) }
+}
+
+/// 사진이 화면 어디에 있는지 알려준다. 클릭은 받지 않는다.
+final class PeekArea: NSView {
+    var url = URL(fileURLWithPath: "/"), list: [URL] = []
+    var undoClick: () -> Void = {}
+    override func hitTest(_ p: NSPoint) -> NSView? { nil }
+}
+
+struct PeekLayer: NSViewRepresentable {
+    let url: URL, list: [URL], undoClick: () -> Void
+    func makeNSView(context: Context) -> PeekArea { let v = PeekArea(); Peek.shared.areas.add(v); return v }
+    func updateNSView(_ v: PeekArea, context: Context) {
+        v.url = url; v.list = list
+        v.undoClick = context.environment.isEnabled ? undoClick : {}
+    }
+}
+
+extension View {
+    func canOpen(_ url: URL, among list: [URL], undoClick: @escaping () -> Void = {}) -> some View {
+        overlay(PeekLayer(url: url, list: list, undoClick: undoClick)).help(url.path).contextMenu {
+            Button("열기") { NSWorkspace.shared.open(url) }
+            Button("미리보기") { Peek.shared.list = list; Peek.shared.url = url }
+            Button("Finder에서 보기") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+    }
+}
+
+// MARK: - 사진 목록
 
 enum Thumbs {
     static let cache: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 1500; return c }()
@@ -457,9 +550,25 @@ enum Thumbs {
     }
 }
 
+struct FileCell: View {
+    let url: URL, size: Int64, all: [URL]
+    @State private var image: NSImage?
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(nsImage: image ?? NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
+                .frame(width: 130, height: 90).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            Text(url.lastPathComponent).font(.caption).lineLimit(1).truncationMode(.middle)
+            Text(bytes(size)).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(width: 130).canOpen(url, among: all)
+        .task(id: url) { image = await Thumbs.load(url) }
+    }
+}
+
 struct PhotoCell: View {
     let f: FileItem
     let trash: Bool
+    let all: [URL]
     let toggle: () -> Void
     @State private var image: NSImage?
     var body: some View {
@@ -475,12 +584,9 @@ struct PhotoCell: View {
                 Text(verbatim: "\(f.width)×\(f.height) · \(bytes(f.size))").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .buttonStyle(.plain).help(f.url.path)
+        .buttonStyle(.plain)
         .accessibilityLabel("\(f.url.lastPathComponent), \(trash ? "휴지통으로 보냄" : "남김")")
-        .contextMenu {
-            Button("열기") { NSWorkspace.shared.open(f.url) }
-            Button("Finder에서 보기") { NSWorkspace.shared.activateFileViewerSelecting([f.url]) }
-        }
+        .canOpen(f.url, among: all, undoClick: toggle)
         .task(id: f.url) { image = await Thumbs.load(f.url) }
     }
 }
@@ -493,7 +599,7 @@ struct TrashBar: View {
     var body: some View {
         Divider()
         HStack {
-            Text("사진을 누르면 남길지 휴지통으로 보낼지 바뀝니다.").foregroundStyle(.secondary)
+            VStack(alignment: .leading) { Text("사진을 누르면 남길지 휴지통으로 보낼지 바뀝니다."); Text(peekHint) }.font(.callout).foregroundStyle(.secondary)
             Spacer()
             Button("선택한 \(files.count.formatted())장을 휴지통으로 (\(bytes(files.reduce(0) { $0 + $1.size })))") { ask = true }.disabled(files.isEmpty)
         }
@@ -536,7 +642,7 @@ struct SimilarView: View {
                         LazyVStack(alignment: .leading, spacing: 14) {
                             ForEach(g, id: \.[0].id) { group in
                                 ScrollView(.horizontal) {
-                                    HStack { ForEach(group) { f in PhotoCell(f: f, trash: m.picked.contains(f.id)) { m.togglePick(f, in: group) } } }
+                                    HStack { ForEach(group) { f in PhotoCell(f: f, trash: m.picked.contains(f.id), all: group.map(\.url)) { m.togglePick(f, in: group) } } }
                                 }
                                 Divider()
                             }
@@ -563,6 +669,7 @@ struct SmallView: View {
     var body: some View {
         let all = m.photos ?? []
         let hit = all.filter { isSmall($0, long, short) }
+        let urls = hit.map(\.url)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("이 크기 이하인 사진을 찾습니다").fontWeight(.medium)
@@ -594,7 +701,7 @@ struct SmallView: View {
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                        ForEach(hit) { f in PhotoCell(f: f, trash: !m.spared.contains(f.id)) { if m.spared.remove(f.id) == nil { m.spared.insert(f.id) } } }
+                        ForEach(hit) { f in PhotoCell(f: f, trash: !m.spared.contains(f.id), all: urls) { if m.spared.remove(f.id) == nil { m.spared.insert(f.id) } } }
                     }.padding(16)
                 }
                 TrashBar(m: m, files: hit.filter { !m.spared.contains($0.id) })
