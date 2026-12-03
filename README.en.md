@@ -1,0 +1,68 @@
+# FileTidy
+
+[한국어](README.md) | **English**
+
+A macOS app that organizes files and photos into folders by type, resolution, size or date. It can also find similar photos and small photos and move them to the Trash. The app's interface is in Korean.
+
+![The organize screen](docs/organize.png)
+
+## Why I made it
+
+I had tens of thousands of photos and videos piled up across many folders, and I'd been sorting them by type and size with scripts. Instead of editing a script every time, I wanted an app where I pick the folders and the rules, run it, and see the result.
+
+## Features
+
+### Organize files (파일 정리)
+- Choose photos, videos, documents, music, or archives and installers, or type in your own file extensions.
+- Split files into folders by type, resolution, size and date, in any order.
+- See the number and size of files per folder before anything happens.
+- Skip files you've already organized and handle only new ones.
+- Organize only one copy of identical files. The others stay where they are.
+- Save settings you use often, and export the result as CSV.
+
+### Similar photos (비슷한 사진)
+Groups copies of the same photo that differ only in size or quality. The largest one is kept, and you choose which ones go to the Trash.
+
+![The similar photos screen](docs/similar.png)
+
+### Small photos (작은 사진)
+Finds photos no larger than 320×240, 640×480, HD, Full HD or a size you enter, and moves them to the Trash.
+
+## Safety
+
+- The default is **copy**, which keeps your originals.
+- Existing files with the same name are never overwritten.
+- Photos aren't deleted right away. They go to the Trash after you confirm.
+- At least one photo is kept in every group of similar photos.
+- When you **move** files to another drive, the original is deleted only after the copy is confirmed to be identical.
+- You can undo the last operation. Once you empty the Trash, photos in it can't be restored.
+
+Back up important files, and try a small folder first.
+
+## Install
+
+You need an Apple Silicon Mac with macOS 14 or later. So far it has only been tested on macOS 27.
+
+1. Download the zip file from [Releases](https://github.com/taeStyle/FileTidy/releases/latest), unzip it, and move `FileTidy.app` to your Applications folder.
+2. Open the app. It isn't signed with an Apple certificate, so macOS may block it. If it does, go to **System Settings → Privacy & Security** and click **Open Anyway**.
+3. If macOS asks whether to allow access to a folder, allow it.
+
+## Good to know
+
+- Files without a capture date use their modification date.
+- The resolution of some videos, such as MKV and WebM, may not be readable. Those go into a "해상도 모름" (unknown resolution) folder.
+- Files that are only in iCloud and not downloaded to your Mac are skipped.
+- The app doesn't send your files anywhere and has no network features.
+
+## Build it yourself
+
+You need the Xcode command line tools.
+
+```bash
+./build.sh   # creates build/FileTidy.app
+./test.sh    # tests the core features on practice files
+```
+
+---
+
+Built with [Claude Code](https://claude.com/claude-code).
