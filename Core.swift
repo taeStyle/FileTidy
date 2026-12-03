@@ -38,10 +38,11 @@ enum Kind: String, Codable, CaseIterable, Identifiable {
 }
 
 enum Criterion: String, Codable, CaseIterable, Identifiable {
-    case kind, resolution, size, date
+    case person, kind, resolution, size, date
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .person: return "인물"
         case .kind: return "종류"
         case .resolution: return "해상도"
         case .size: return "용량"
@@ -56,7 +57,7 @@ struct Settings: Codable, Equatable {
     var kinds: Set<Kind> = [.photo, .video]
     var offExts: Set<String> = []
     var customExts = ""
-    var order: [Criterion] = [.kind, .resolution, .size, .date]
+    var order: [Criterion] = Criterion.allCases
     var use: Set<Criterion> = [.kind, .resolution]
     var splitByExt = false
     var sizeMB = 1.5
@@ -65,6 +66,9 @@ struct Settings: Codable, Equatable {
     var rename = false
     var skipDuplicates = true
     var onlyNew = true
+
+    /// 예전 버전에서 저장한 설정에 새로 생긴 분류 기준을 더한다.
+    var upToDate: Settings { var s = self; s.order = Criterion.allCases.filter { !order.contains($0) } + order; return s }
 
     func kind(ofExt ext: String) -> Kind? {
         for k in Kind.allCases where k != .custom && kinds.contains(k) && k.exts.contains(ext) && !offExts.contains(ext) { return k }
@@ -76,6 +80,7 @@ struct Settings: Codable, Equatable {
         var parts: [String] = []
         for c in order where use.contains(c) {
             switch c {
+            case .person: if let p = f.person { parts.append(p) }
             case .kind: parts.append(f.kind.title)
             case .resolution: if f.kind.isMedia { parts.append(f.resolutionName) }
             case .size:
@@ -132,6 +137,7 @@ struct FileItem: Identifiable, Hashable {
     var kind: Kind
     var width = 0, height = 0
     var shot: Date?
+    var person: String?
     var id: String { url.path }
     var date: Date { shot ?? modified }
     var long: Int { max(width, height) }
@@ -251,9 +257,17 @@ enum Store {
     static var journals: URL { root.appendingPathComponent("journal") }
 
     struct Seen: Codable, Equatable { var size: Int64; var modified: Double }
-    private static func ledgerURL(_ dest: String) -> URL {
+    private static func url(_ name: String, _ dest: String) -> URL {
         let id = SHA256.hash(data: Data(dest.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-        return root.appendingPathComponent("seen-\(id).json")
+        return root.appendingPathComponent("\(name)-\(id).json")
+    }
+    private static func ledgerURL(_ dest: String) -> URL { url("seen", dest) }
+    static func people(_ dest: String) -> [Person] {
+        (try? Data(contentsOf: url("people", dest))).flatMap { try? JSONDecoder().decode([Person].self, from: $0) } ?? []
+    }
+    static func save(_ p: [Person], _ dest: String) {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(p).write(to: url("people", dest), options: .atomic)
     }
     static func ledger(_ dest: String) -> [String: Seen] {
         guard let d = try? Data(contentsOf: ledgerURL(dest)) else { return [:] }
@@ -309,6 +323,8 @@ struct Plan {
     var entries: [Entry] = []
     var duplicates: [(file: URL, same: URL)] = []
     var already = 0
+    var noFace = 0
+    var people: [Person] = []
     var cloudOnly: [URL] = []
     var errors: [String] = []
     var need: Int64 = 0
@@ -372,10 +388,29 @@ func makePlan(sources: [String], _ s: Settings, job: Job) throws -> Plan {
         found.items = found.items.enumerated().filter { !drop.contains($0.offset) }.map(\.element)
     }
     if s.rename || s.use.contains(.resolution) || s.use.contains(.date) { readDetails(&found.items, job: job) }
+    if s.use.contains(.person) {
+        // 예전에 만든 인물 폴더와 번호가 겹쳐 다른 사람이 섞이지 않게 한다
+        let dirs = FileManager.default.enumerator(atPath: dest)?.lazy.compactMap { ($0 as? String).map { ($0 as NSString).lastPathComponent.precomposedStringWithCanonicalMapping } }.filter { $0.hasPrefix("인물 ") }
+        let all = found.items.count
+        plan.people = try Faces.name(&found.items, known: Store.people(dest), taken: Set(dirs.map(Array.init) ?? []), job: job)
+        found.items.removeAll { $0.person == nil }
+        plan.noFace = all - found.items.count
+    }
     if job.cancelled { throw CancellationError() }
+    plan.entries = place(found.items, s, dest)
 
-    var used: [String: Set<String>] = [:]
-    for f in found.items.sorted(by: { $0.url.path < $1.url.path }) {
+    let near = existingAncestor(dest), dev = device(near)
+    let v = try? URL(fileURLWithPath: near).resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeSupportsFileCloningKey])
+    plan.free = Int64(v?.volumeAvailableCapacity ?? 0)
+    let cheap = s.move || v?.volumeSupportsFileCloning == true
+    plan.need = plan.entries.reduce(0) { $0 + (cheap && device($1.item.url.path) == dev ? 0 : $1.item.size) }
+    return plan
+}
+
+/// 파일마다 들어갈 폴더와, 겹치지 않는 이름을 정한다.
+func place(_ items: [FileItem], _ s: Settings, _ dest: String) -> [Entry] {
+    var used: [String: Set<String>] = [:], out: [Entry] = []
+    for f in items.sorted(by: { $0.url.path < $1.url.path }) {
         let folder = s.folder(for: f), ext = f.url.pathExtension
         if used[folder] == nil {
             used[folder] = Set(((try? FileManager.default.contentsOfDirectory(atPath: dest + "/" + folder)) ?? []).map(nameKey))
@@ -388,15 +423,19 @@ func makePlan(sources: [String], _ s: Settings, job: Job) throws -> Plan {
         }
         var name = base + "." + ext, n = 2
         while !used[folder]!.insert(nameKey(name)).inserted { name = "\(base)_\(n).\(ext)"; n += 1 }
-        plan.entries.append(Entry(item: f, folder: folder, name: name))
+        out.append(Entry(item: f, folder: folder, name: name))
     }
+    return out
+}
 
-    let near = existingAncestor(dest), dev = device(near)
-    let v = try? URL(fileURLWithPath: near).resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeSupportsFileCloningKey])
-    plan.free = Int64(v?.volumeAvailableCapacity ?? 0)
-    let cheap = s.move || v?.volumeSupportsFileCloning == true
-    plan.need = plan.entries.reduce(0) { $0 + (cheap && device($1.item.url.path) == dev ? 0 : $1.item.size) }
-    return plan
+extension Plan {
+    /// 인물 이름을 바꾼다. 이미 있는 이름으로 바꾸면 두 인물이 합쳐진다.
+    mutating func rename(person old: String, to new: String, _ s: Settings) {
+        let name = new.trimmingCharacters(in: .whitespaces).precomposedStringWithCanonicalMapping.map { "/:".contains($0) ? "_" : String($0) }.joined()
+        guard !name.isEmpty, !name.hasPrefix("."), name != old else { return }
+        for i in people.indices where people[i].name == old { people[i].name = name }
+        entries = place(entries.map { var f = $0.item; if f.person == old { f.person = name }; return f }, s, realPath(s.dest))
+    }
 }
 
 // MARK: - 실행
@@ -422,7 +461,7 @@ func execute(_ plan: Plan, _ s: Settings, job: Job) throws -> Outcome {
     let dest = realPath(s.dest), dev = device(dest)
     let journal = try Journal()
     var out = Outcome(), ledger = Store.ledger(dest)
-    defer { journal.close(); Store.save(ledger, dest) }
+    defer { journal.close(); Store.save(ledger, dest); if !plan.people.isEmpty && !out.done.isEmpty { Store.save(plan.people, dest) } }
 
     for (i, e) in plan.entries.enumerated() {
         if job.cancelled { out.cancelled = true; break }

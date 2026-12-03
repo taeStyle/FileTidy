@@ -142,6 +142,27 @@ func picture(_ path: String, _ w: Int, _ h: Int, seed: Int, quality: Double = 0.
         check(narrow(g, picked: [], keep: inside([sim])).groups == g && narrow(g, picked: [], keep: inside([sim, sim + "/하위"])).groups == g, "남은 폴더의 결과는 그대로")
         try fm.removeItem(at: g[0][0].url)
         check(safeToTrash(rest, in: g).count == 60 - (g[0].count - 1), "남길 사진이 없어진 묶음은 건드리지 않음")
+        // 인물별 분류: 실제 얼굴 대신 만든 값으로 시험한다
+        check(Faces.available, "이 macOS에서 얼굴 비교를 쓸 수 있음")
+        func face(_ who: Int, _ n: Int) -> Face {
+            var r = UInt64(who * 7919 + 13), q = UInt64(who * 1000 + n + 1) &* 0x9E3779B97F4A7C15 | 1
+            func next(_ x: inout UInt64) -> Float { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return Float(x % 2001) / 1000 - 1 }
+            return Face(v: Faces.unit((0..<128).map { _ in next(&r) + 0.25 * next(&q) }), quality: 0.5)
+        }
+        func person(_ n: Int) -> FileItem { FileItem(url: URL(fileURLWithPath: "/없음/\(n).jpg"), size: 1, modified: Date(), kind: .photo) }
+        var crowd = (0..<14).map(person)
+        let who = [1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4] // 6장, 4장, 3장, 1장
+        let people = Faces.label(&crowd, who.enumerated().map { ($0.offset, face($0.element, $0.offset)) }, known: [], taken: ["인물 002"])
+        check(crowd.map { $0.person! } == who.map { [1: "인물 001", 2: "인물 003", 3: "인물 004", 4: Faces.others][$0]! }, "같은 얼굴끼리 묶고 이름 붙이기", crowd.map(\.person))
+        var later = (20..<24).map(person)
+        let after = Faces.label(&later, [(0, face(2, 90)), (1, face(5, 91)), (2, face(5, 92)), (3, face(5, 93))], known: people, taken: [])
+        check(later.map { $0.person! } == ["인물 003", "인물 002", "인물 002", "인물 002"] && after.count == 4, "다음에도 같은 인물 폴더로", later.map(\.person))
+        s = Settings(); s.dest = base + "/인물"; s.use = [.person]
+        p = Plan(); p.people = people; p.entries = place(crowd, s, s.dest)
+        p.rename(person: "인물 001", to: "활동명(실명)", s); p.rename(person: "인물 004", to: "인물 003", s)
+        check(Set(p.entries.map(\.folder)) == ["활동명(실명)", "인물 003", Faces.others] && p.entries.filter { $0.folder == "인물 003" }.count == 7, "인물 이름 바꾸기와 합치기", p.folders)
+        p = try makePlan(sources: [src], s, job: job)
+        check(p.entries.isEmpty && p.noFace > 0, "얼굴이 없는 파일은 건너뜀", (p.entries.count, p.noFace))
         // 다른 드라이브로 이동 (./test.sh 가 만든 임시 디스크)
         if CommandLine.arguments.count > 1 {
             let disk = CommandLine.arguments[1], from = base + "/이동원본"

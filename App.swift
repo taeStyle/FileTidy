@@ -51,8 +51,8 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
         self.defaults = defaults
         func load<T: Decodable>(_ k: String) -> T? { defaults.data(forKey: k).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         sources = (defaults.stringArray(forKey: "sources") ?? []).filter { FileManager.default.fileExists(atPath: $0) }
-        settings = load("settings") ?? Settings()
-        saved = load("saved") ?? [:]
+        settings = (load("settings") ?? Settings()).upToDate
+        saved = (load("saved") ?? [:]).mapValues { (s: Settings) in s.upToDate }
     }
     private func store<T: Encodable>(_ v: T, _ k: String) { defaults.set(try? JSONEncoder().encode(v), forKey: k) }
     private func clearResults() { plan = nil; outcome = nil; photos = nil; groups = nil; picked = []; spared = [] }
@@ -262,7 +262,7 @@ struct SetupView: View {
     private var example: String {
         let k = Kind.allCases.first { m.settings.kinds.contains($0) } ?? .photo
         let ext = k.exts.first { !m.settings.offExts.contains($0) } ?? "abc"
-        let f = FileItem(url: URL(fileURLWithPath: "/예시.\(ext)"), size: 3_200_000, modified: Date(), kind: k, width: k.isMedia ? 3840 : 0, height: k.isMedia ? 2160 : 0)
+        let f = FileItem(url: URL(fileURLWithPath: "/예시.\(ext)"), size: 3_200_000, modified: Date(), kind: k, width: k.isMedia ? 3840 : 0, height: k.isMedia ? 2160 : 0, person: "인물 001")
         let dir = m.settings.folder(for: f).replacingOccurrences(of: "/", with: " / ")
         return (dir.isEmpty ? "" : dir + " / ") + "파일.\(ext)"
     }
@@ -318,6 +318,7 @@ struct SetupView: View {
                                         HStack {
                                             Toggle(c.title, isOn: uses(c))
                                             Spacer()
+                                            if c == .person { Text("같은 얼굴끼리, 사진만").font(.callout).foregroundStyle(.secondary) }
                                             if c == .size {
                                                 TextField("용량", value: $m.settings.sizeMB, format: .number).frame(width: 50).multilineTextAlignment(.trailing)
                                                 Text("MB")
@@ -330,7 +331,7 @@ struct SetupView: View {
                                     }
                                     .onMove { m.settings.order.move(fromOffsets: $0, toOffset: $1) }
                                 }
-                                .listStyle(.plain).scrollDisabled(true).scrollContentBackground(.hidden).frame(height: 142)
+                                .listStyle(.plain).scrollDisabled(true).scrollContentBackground(.hidden).frame(height: 176)
                                 Toggle("확장자별로 한 번 더 나누기", isOn: $m.settings.splitByExt)
                             }.padding(8)
                         }
@@ -394,8 +395,13 @@ struct FolderTable: View {
     let rows: [FolderSum]
     let entries: [Entry]
     let url: (Entry) -> URL
+    var rename: ((String, String) -> Void)?
+    var skip: ((URL) -> Void)?
     @State private var picked: String?
+    @State private var naming = false
+    @State private var name = ""
     var body: some View {
+        let person = entries.first { $0.folder == picked }?.item.person
         let files = entries.filter { $0.folder == picked }.map { (item: $0.item, url: url($0)) }
         let all = files.map(\.url)
         Table(rows, selection: $picked) {
@@ -404,11 +410,23 @@ struct FolderTable: View {
             TableColumn("용량") { Text(bytes($0.bytes)).monospacedDigit() }.width(100)
         }
         .onAppear { picked = picked ?? rows.first?.id }
+        .onChange(of: rows.map(\.id)) { _, ids in if !ids.contains(picked ?? "") { picked = ids.first } }
         if !files.isEmpty {
             ScrollView(.horizontal) {
-                LazyHStack { ForEach(files, id: \.url) { f in FileCell(url: f.url, size: f.item.size, all: all) } }
+                LazyHStack { ForEach(files, id: \.url) { f in FileCell(url: f.url, size: f.item.size, all: all, skip: skip) } }
             }.frame(height: 150)
-            Text(peekHint).font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Text(peekHint).font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                if let rename, let person, person != Faces.others {
+                    Button("인물 이름 바꾸기…") { name = person; naming = true }
+                        .alert("\(person)의 이름", isPresented: $naming) {
+                            TextField("이름", text: $name)
+                            Button("바꾸기") { rename(person, name); picked = nil }
+                            Button("취소", role: .cancel) {}
+                        } message: { Text("다른 인물과 같은 이름을 넣으면 한 폴더로 합쳐집니다.") }
+                }
+            }
         }
     }
 }
@@ -420,6 +438,7 @@ struct PlanView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("파일 \(p.entries.count.formatted())개, \(bytes(p.bytes))를 \(m.settings.move ? "이동" : "복사")합니다").font(.title2)
             VStack(alignment: .leading, spacing: 4) {
+                if p.noFace > 0 { Text("얼굴을 알아볼 수 없는 사진과 사진이 아닌 파일 \(p.noFace.formatted())개는 원래 자리에 둡니다.") }
                 if p.already > 0 { Text("이미 정리한 파일 \(p.already.formatted())개는 건너뜁니다.") }
                 if !p.duplicates.isEmpty { Text("똑같은 파일 \(p.duplicates.count.formatted())개는 정리하지 않고 원래 자리에 둡니다.") }
                 if !p.cloudOnly.isEmpty { Text("iCloud에만 있는 파일 \(p.cloudOnly.count.formatted())개는 건너뜁니다.") }
@@ -427,7 +446,9 @@ struct PlanView: View {
                 if p.tooFine { Text("파일이 한두 개뿐인 폴더가 많습니다. 분류 기준을 줄여 보세요.").foregroundStyle(.orange) }
                 if p.need > p.free { Text("공간이 부족합니다. \(bytes(p.need))가 필요한데 \(bytes(p.free))만 남아 있습니다.").foregroundStyle(.red) }
             }.foregroundStyle(.secondary)
-            FolderTable(rows: p.folders, entries: p.entries) { $0.item.url }
+            FolderTable(rows: p.folders, entries: p.entries, url: { $0.item.url },
+                        rename: { old, new in m.plan?.rename(person: old, to: new, m.settings) },
+                        skip: { u in m.plan?.entries.removeAll { $0.item.url == u } })
             HStack {
                 Button("설정으로 돌아가기") { m.plan = nil }
                 Spacer()
@@ -521,11 +542,12 @@ struct PeekLayer: NSViewRepresentable {
 }
 
 extension View {
-    func canOpen(_ url: URL, among list: [URL], undoClick: @escaping () -> Void = {}) -> some View {
+    func canOpen(_ url: URL, among list: [URL], skip: ((URL) -> Void)? = nil, undoClick: @escaping () -> Void = {}) -> some View {
         overlay(PeekLayer(url: url, list: list, undoClick: undoClick)).help(url.path).contextMenu {
             Button("열기") { NSWorkspace.shared.open(url) }
             Button("미리보기") { Peek.shared.list = list; Peek.shared.url = url }
             Button("Finder에서 보기") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            if let skip { Button("이번 정리에서 빼기") { skip(url) } }
         }
     }
 }
@@ -548,6 +570,7 @@ enum Thumbs {
 
 struct FileCell: View {
     let url: URL, size: Int64, all: [URL]
+    var skip: ((URL) -> Void)?
     @State private var image: NSImage?
     var body: some View {
         VStack(spacing: 4) {
@@ -556,7 +579,7 @@ struct FileCell: View {
             Text(url.lastPathComponent).font(.caption).lineLimit(1).truncationMode(.middle)
             Text(bytes(size)).font(.caption).foregroundStyle(.secondary)
         }
-        .frame(width: 130).canOpen(url, among: all)
+        .frame(width: 130).canOpen(url, among: all, skip: skip)
         .task(id: url) { image = await Thumbs.load(url) }
     }
 }

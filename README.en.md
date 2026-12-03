@@ -14,7 +14,8 @@ I had tens of thousands of photos and videos piled up across many folders, and I
 
 ### Organize files (파일 정리)
 - Choose photos, videos, documents, music, or archives and installers, or type in your own file extensions.
-- Split files into folders by type, resolution, size and date, in any order.
+- Split files into folders by type, resolution, size, date and person, in any order.
+- **인물** (person) groups photos that show the same face into folders named `인물 001`, `인물 002` and so on. You can rename them in the preview. Photos without a clear face are skipped.
 - See the number and size of files per folder before anything happens.
 - Skip files you've already organized and handle only new ones.
 - Organize only one copy of identical files. The others stay where they are.
@@ -56,6 +57,8 @@ You need an Apple Silicon Mac with macOS 14 or later. So far it has only been te
 - The resolution of some videos, such as MKV and WebM, may not be readable. Those go into a "해상도 모름" (unknown resolution) folder.
 - Files that are only in iCloud and not downloaded to your Mac are skipped.
 - The app doesn't send your files anywhere and has no network features.
+- Sorting by person only compares how similar faces are. It doesn't find out who they are. To use the same folder next time, the app saves each person's face features on your Mac in `~/Library/Application Support/FileTidy/people-*.json`. Delete those files to make it forget.
+- Sorting by person relies on a macOS feature that Apple doesn't document, so a macOS update could break it.
 
 ## Build it yourself
 
