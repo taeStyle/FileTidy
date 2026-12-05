@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 func loadPhotos(_ job: Job, _ src: [String]) throws -> [FileItem] {
-    guard !src.isEmpty else { throw Failure("살펴볼 폴더를 먼저 추가하세요.") }
+    guard !src.isEmpty else { throw Failure(T("살펴볼 폴더를 먼저 추가하세요.", "Add a folder to look in first.")) }
     var f = scan(src, includeSub: true, excluding: nil, job: job) { Kind.photo.exts.contains($0) ? .photo : nil }.items
     readDetails(&f, job: job)
     if job.cancelled { throw CancellationError() }
@@ -15,7 +15,7 @@ func loadPhotos(_ job: Job, _ src: [String]) throws -> [FileItem] {
 enum Tool: String, CaseIterable, Identifiable {
     case organize, similar, small
     var id: String { rawValue }
-    var title: String { ["organize": "파일 정리", "similar": "비슷한 사진", "small": "작은 사진"][rawValue]! }
+    var title: String { ["organize": T("파일 정리", "Organize Files"), "similar": T("비슷한 사진", "Similar Photos"), "small": T("작은 사진", "Small Photos")][rawValue]! }
     var icon: String { ["organize": "folder", "similar": "photo.on.rectangle", "small": "arrow.down.right.and.arrow.up.left"][rawValue]! }
 }
 
@@ -65,11 +65,11 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
         for u in urls where (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true && !sources.contains(u.path) { sources.append(u.path) }
     }
     func chooseFolders() {
-        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = true; p.prompt = "추가"
+        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = true; p.prompt = T("추가", "Add")
         if p.runModal() == .OK { addFolders(p.urls) }
     }
     func chooseDest() {
-        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.prompt = "선택"
+        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.prompt = T("선택", "Choose")
         if p.runModal() == .OK, let u = p.url { settings.dest = u.path }
     }
 
@@ -94,25 +94,25 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
             }
         }
     }
-    func cancel() { job?.cancel(); status = "멈추는 중…" }
+    func cancel() { job?.cancel(); status = T("멈추는 중…", "Stopping…") }
 
     func preview() {
         let s = settings, src = sources
         outcome = nil
-        run("파일 찾는 중…", { try makePlan(sources: src, s, job: $0) }) { self.plan = $0 }
+        run(T("파일 찾는 중…", "Finding files…"), { try makePlan(sources: src, s, job: $0) }) { self.plan = $0 }
     }
     func start() {
         guard let p = plan else { return }
         let s = settings
-        run("준비 중…", { try execute(p, s, job: $0) }) { self.plan = nil; self.outcome = $0 }
+        run(T("준비 중…", "Getting ready…"), { try execute(p, s, job: $0) }) { self.plan = nil; self.outcome = $0 }
     }
     func findPhotos() {
         let src = sources
-        run("사진 찾는 중…", { try loadPhotos($0, src) }) { self.photos = $0; self.spared = [] }
+        run(T("사진 찾는 중…", "Finding photos…"), { try loadPhotos($0, src) }) { self.photos = $0; self.spared = [] }
     }
     func findSimilar(loose: Bool) {
         let src = sources
-        run("사진 찾는 중…", { job -> [[FileItem]] in
+        run(T("사진 찾는 중…", "Finding photos…"), { job -> [[FileItem]] in
             let g = similarGroups(try loadPhotos(job, src), loose: loose, job: job)
             if job.cancelled { throw CancellationError() }
             return g
@@ -128,7 +128,7 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
         else {
             let clicked = Date()
             DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval) { // 더블클릭해서 여는 중이면 알리지 않는다
-                if Peek.shared.opened < clicked { self.message = "묶음마다 사진을 한 장은 남겨야 합니다." }
+                if Peek.shared.opened < clicked { self.message = T("묶음마다 사진을 한 장은 남겨야 합니다.", "Each group has to keep at least one photo.") }
             }
         }
     }
@@ -137,26 +137,26 @@ func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, c
     }
     /// 비슷한 사진이면 groups 를 넘겨, 묶음마다 한 장이 남는지 옮기기 직전에 다시 확인한다.
     func trash(_ files: [FileItem], groups: [[FileItem]]? = nil) {
-        run("휴지통으로 옮기는 중…", { job -> (Outcome, Int) in
+        run(T("휴지통으로 옮기는 중…", "Moving to Trash…"), { job -> (Outcome, Int) in
             let safe = groups.map { safeToTrash(files, in: $0) } ?? files
             return (try moveToTrash(safe, job: job), files.count - safe.count)
         }) { o, skipped in
             let gone = Set(o.done.map(\.item.id))
             self.keepPhotos { !gone.contains($0.id) }
             self.plan = nil
-            self.message = "사진 \(o.done.count)장(\(bytes(o.bytes)))을 휴지통으로 옮겼습니다." + (o.failed.isEmpty ? "" : "\n\(o.failed.count)장은 옮기지 못했습니다: \(o.failed[0].reason)")
-                + (skipped == 0 ? "" : "\n남길 사진이 없어졌거나 바뀐 묶음의 \(skipped)장은 그대로 뒀습니다.")
+            self.message = T("사진 \(o.done.count)장(\(bytes(o.bytes)))을 휴지통으로 옮겼습니다.", "Moved \(o.done.count) photos (\(bytes(o.bytes))) to the Trash.") + (o.failed.isEmpty ? "" : T("\n\(o.failed.count)장은 옮기지 못했습니다: \(o.failed[0].reason)", "\n\(o.failed.count) could not be moved: \(o.failed[0].reason)"))
+                + (skipped == 0 ? "" : T("\n남길 사진이 없어졌거나 바뀐 묶음의 \(skipped)장은 그대로 뒀습니다.", "\nLeft \(skipped) photos alone because the photo to keep in their group was gone or had changed."))
         }
     }
     func undo() {
-        run("되돌리는 중…", { try undoLast(job: $0) }) { r in
+        run(T("되돌리는 중…", "Undoing…"), { try undoLast(job: $0) }) { r in
             self.clearResults()
-            self.message = "파일 \(r.restored)개를 되돌렸습니다." + (r.failed.isEmpty ? "" : "\n\(r.failed.count)개는 되돌리지 못했습니다: \(r.failed[0].reason)")
+            self.message = T("파일 \(r.restored)개를 되돌렸습니다.", "Undid \(r.restored) files.") + (r.failed.isEmpty ? "" : T("\n\(r.failed.count)개는 되돌리지 못했습니다: \(r.failed[0].reason)", "\n\(r.failed.count) could not be undone: \(r.failed[0].reason)"))
         }
     }
     func exportCSV() {
         guard let o = outcome else { return }
-        let p = NSSavePanel(); p.allowedContentTypes = [.commaSeparatedText]; p.nameFieldStringValue = "정리 결과.csv"
+        let p = NSSavePanel(); p.allowedContentTypes = [.commaSeparatedText]; p.nameFieldStringValue = T("정리 결과.csv", "FileTidy results.csv")
         if p.runModal() == .OK, let u = p.url {
             do { try csv(o, dest: settings.dest).write(to: u, atomically: true, encoding: .utf8) } catch { message = error.localizedDescription }
         }
@@ -173,7 +173,7 @@ struct ContentView: View {
             List(Tool.allCases, selection: $m.tool) { t in Label(t.title, systemImage: t.icon).tag(t) }
                 .navigationSplitViewColumnWidth(170)
                 .safeAreaInset(edge: .bottom) {
-                    Button("마지막 작업 되돌리기", systemImage: "arrow.uturn.backward") { askUndo = true }
+                    Button(T("마지막 작업 되돌리기", "Undo Last Run"), systemImage: "arrow.uturn.backward") { askUndo = true }
                         .disabled(!m.canUndo || m.busy).padding(12)
                 }
         } detail: {
@@ -195,7 +195,7 @@ struct ContentView: View {
                         if let f = m.fraction { ProgressView(value: f).frame(width: 180) } else { ProgressView().controlSize(.small) }
                         Text(s).monospacedDigit()
                         Spacer()
-                        Button("멈추기") { m.cancel() }
+                        Button(T("멈추기", "Stop")) { m.cancel() }
                     }.padding(12)
                 }
             }
@@ -204,9 +204,9 @@ struct ContentView: View {
         .frame(minWidth: 860, minHeight: 640)
         .modifier(PeekPanel())
         .dropDestination(for: URL.self) { urls, _ in guard !m.busy else { return false }; m.addFolders(urls); return true }
-        .alert("알림", isPresented: Binding(get: { m.message != nil }, set: { if !$0 { m.message = nil } })) { Button("확인") {} } message: { Text(m.message ?? "") }
-        .confirmationDialog("마지막 작업을 되돌릴까요?", isPresented: $askUndo) { Button("되돌리기") { m.undo() } } message: {
-            Text("복사한 파일은 휴지통으로 보내고, 옮긴 파일은 원래 자리로 돌려놓습니다.")
+        .alert(T("알림", "FileTidy"), isPresented: Binding(get: { m.message != nil }, set: { if !$0 { m.message = nil } })) { Button(T("확인", "OK")) {} } message: { Text(m.message ?? "") }
+        .confirmationDialog(T("마지막 작업을 되돌릴까요?", "Undo the last run?"), isPresented: $askUndo) { Button(T("되돌리기", "Undo")) { m.undo() } } message: {
+            Text(T("복사한 파일은 휴지통으로 보내고, 옮긴 파일은 원래 자리로 돌려놓습니다.", "Copied files go to the Trash, and moved files go back where they were."))
         }
     }
 }
@@ -215,21 +215,21 @@ struct FolderBar: View {
     @ObservedObject var m: Model
     var body: some View {
         HStack {
-            Text("대상 폴더").fontWeight(.medium)
-            if m.sources.isEmpty { Text("폴더를 창에 끌어다 놓거나 추가하세요").foregroundStyle(.secondary) }
+            Text(T("대상 폴더", "Folders")).fontWeight(.medium)
+            if m.sources.isEmpty { Text(T("폴더를 창에 끌어다 놓거나 추가하세요", "Drag folders into the window or add them")).foregroundStyle(.secondary) }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(m.sources, id: \.self) { s in
                         HStack(spacing: 4) {
                             Text((s as NSString).lastPathComponent)
                             Button { m.sources.removeAll { $0 == s } } label: { Image(systemName: "xmark") }
-                                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("폴더 빼기")
+                                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(T("폴더 빼기", "Remove folder"))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 3).background(.quaternary, in: RoundedRectangle(cornerRadius: 6)).help(s)
                     }
                 }
             }.fixedSize(horizontal: false, vertical: true)
-            Button("폴더 추가…") { m.chooseFolders() }
+            Button(T("폴더 추가…", "Add Folder…")) { m.chooseFolders() }
         }
         .padding(12).disabled(m.busy)
     }
@@ -262,9 +262,9 @@ struct SetupView: View {
     private var example: String {
         let k = Kind.allCases.first { m.settings.kinds.contains($0) } ?? .photo
         let ext = k.exts.first { !m.settings.offExts.contains($0) } ?? "abc"
-        let f = FileItem(url: URL(fileURLWithPath: "/예시.\(ext)"), size: 3_200_000, modified: Date(), kind: k, width: k.isMedia ? 3840 : 0, height: k.isMedia ? 2160 : 0, person: "인물 001")
+        let f = FileItem(url: URL(fileURLWithPath: T("/예시.\(ext)", "/example.\(ext)")), size: 3_200_000, modified: Date(), kind: k, width: k.isMedia ? 3840 : 0, height: k.isMedia ? 2160 : 0, person: T("인물 001", "Person 001"))
         let dir = m.settings.folder(for: f).replacingOccurrences(of: "/", with: " / ")
-        return (dir.isEmpty ? "" : dir + " / ") + "파일.\(ext)"
+        return (dir.isEmpty ? "" : dir + " / ") + T("파일.\(ext)", "file.\(ext)")
     }
 
     var body: some View {
@@ -272,59 +272,59 @@ struct SetupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Text("추천 설정").fontWeight(.medium)
-                        Button("사진·동영상을 해상도별로") { media.wrappedValue = true; m.settings.kinds = [.photo, .video]; m.settings.use = [.kind, .resolution] }
-                        Button("사진·동영상을 날짜별로") { m.settings.kinds = [.photo, .video]; m.settings.use = [.kind, .date] }
-                        Button("다운로드 폴더를 종류별로") {
+                        Text(T("추천 설정", "Presets")).fontWeight(.medium)
+                        Button(T("사진·동영상을 해상도별로", "Photos & videos by resolution")) { media.wrappedValue = true; m.settings.kinds = [.photo, .video]; m.settings.use = [.kind, .resolution] }
+                        Button(T("사진·동영상을 날짜별로", "Photos & videos by date")) { m.settings.kinds = [.photo, .video]; m.settings.use = [.kind, .date] }
+                        Button(T("다운로드 폴더를 종류별로", "Downloads by type")) {
                             let d = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
                             m.sources = [d.path]
                             var s = m.settings
-                            s.kinds = Set(Kind.allCases).subtracting([.custom]); s.use = [.kind]; s.includeSub = false; s.dest = d.appendingPathComponent("정리됨").path
+                            s.kinds = Set(Kind.allCases).subtracting([.custom]); s.use = [.kind]; s.includeSub = false; s.dest = d.appendingPathComponent(T("정리됨", "Sorted")).path
                             m.settings = s
                         }
                         Spacer()
-                        Menu("내 설정") {
+                        Menu(T("내 설정", "My Settings")) {
                             ForEach(m.saved.keys.sorted(), id: \.self) { k in Button(k) { m.settings = m.saved[k]! } }
                             if !m.saved.isEmpty {
-                                Menu("삭제") { ForEach(m.saved.keys.sorted(), id: \.self) { k in Button(k) { m.saved[k] = nil } } }
+                                Menu(T("삭제", "Delete")) { ForEach(m.saved.keys.sorted(), id: \.self) { k in Button(k) { m.saved[k] = nil } } }
                                 Divider()
                             }
-                            Button("지금 설정 저장…") { name = ""; naming = true }
+                            Button(T("지금 설정 저장…", "Save Current Settings…")) { name = ""; naming = true }
                         }.fixedSize()
                     }
                     HStack {
-                        Text("저장할 폴더").fontWeight(.medium)
-                        Text(m.settings.dest.isEmpty ? "선택하지 않음" : (m.settings.dest as NSString).abbreviatingWithTildeInPath)
+                        Text(T("저장할 폴더", "Save to")).fontWeight(.medium)
+                        Text(m.settings.dest.isEmpty ? T("선택하지 않음", "Not chosen") : (m.settings.dest as NSString).abbreviatingWithTildeInPath)
                             .foregroundStyle(m.settings.dest.isEmpty ? .secondary : .primary).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Button("선택…") { m.chooseDest() }
+                        Button(T("선택…", "Choose…")) { m.chooseDest() }
                     }
                     HStack(alignment: .top, spacing: 16) {
-                        GroupBox("파일 종류") {
+                        GroupBox(T("파일 종류", "File types")) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Toggle("미디어 전체", isOn: media)
+                                Toggle(T("미디어 전체", "All media"), isOn: media)
                                 ForEach([Kind.photo, .video]) { KindRow(m: m, kind: $0, on: has($0)).padding(.leading, 20) }
                                 ForEach([Kind.document, .audio, .archive]) { KindRow(m: m, kind: $0, on: has($0)) }
                                 HStack {
-                                    Toggle("직접 입력", isOn: has(.custom))
+                                    Toggle(T("직접 입력", "Custom"), isOn: has(.custom))
                                     TextField("psd, ai", text: $m.settings.customExts).disabled(!m.settings.kinds.contains(.custom))
                                 }
                             }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        GroupBox("분류 기준 (끌어서 순서 변경)") {
+                        GroupBox(T("분류 기준 (끌어서 순서 변경)", "Sort by (drag to reorder)")) {
                             VStack(alignment: .leading, spacing: 8) {
                                 List {
                                     ForEach(m.settings.order) { c in
                                         HStack {
                                             Toggle(c.title, isOn: uses(c))
                                             Spacer()
-                                            if c == .person { Text("같은 얼굴끼리, 사진만").font(.callout).foregroundStyle(.secondary) }
+                                            if c == .person { Text(T("같은 얼굴끼리, 사진만", "Same faces together, photos only")).font(.callout).foregroundStyle(.secondary) }
                                             if c == .size {
-                                                TextField("용량", value: $m.settings.sizeMB, format: .number).frame(width: 50).multilineTextAlignment(.trailing)
+                                                TextField(T("용량", "Size"), value: $m.settings.sizeMB, format: .number).frame(width: 50).multilineTextAlignment(.trailing)
                                                 Text("MB")
                                             }
                                             if c == .date {
-                                                Picker("날짜", selection: $m.settings.monthly) { Text("연-월").tag(true); Text("연도").tag(false) }.labelsHidden().fixedSize()
+                                                Picker(T("날짜", "Date"), selection: $m.settings.monthly) { Text(T("연-월", "Year-month")).tag(true); Text(T("연도", "Year")).tag(false) }.labelsHidden().fixedSize()
                                             }
                                             Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
                                         }.frame(height: 24)
@@ -332,36 +332,36 @@ struct SetupView: View {
                                     .onMove { m.settings.order.move(fromOffsets: $0, toOffset: $1) }
                                 }
                                 .listStyle(.plain).scrollDisabled(true).scrollContentBackground(.hidden).frame(height: 176)
-                                Toggle("확장자별로 한 번 더 나누기", isOn: $m.settings.splitByExt)
+                                Toggle(T("확장자별로 한 번 더 나누기", "Also split by file extension"), isOn: $m.settings.splitByExt)
                             }.padding(8)
                         }
                     }
-                    GroupBox("처리 방식") {
+                    GroupBox(T("처리 방식", "How")) {
                         Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 8) {
                             GridRow {
-                                Picker("방식", selection: $m.settings.move) { Text("복사 (원본 유지)").tag(false); Text("이동").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                                Toggle("하위 폴더 포함", isOn: $m.settings.includeSub)
+                                Picker(T("방식", "Mode"), selection: $m.settings.move) { Text(T("복사 (원본 유지)", "Copy (keep originals)")).tag(false); Text(T("이동", "Move")).tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                                Toggle(T("하위 폴더 포함", "Include subfolders"), isOn: $m.settings.includeSub)
                             }
                             GridRow {
-                                Toggle("똑같은 파일은 하나만 정리", isOn: $m.settings.skipDuplicates)
-                                Toggle("새 파일만 정리", isOn: $m.settings.onlyNew).help("이 저장 폴더로 이미 정리한 파일은 건너뜁니다.")
+                                Toggle(T("똑같은 파일은 하나만 정리", "Sort identical files only once"), isOn: $m.settings.skipDuplicates)
+                                Toggle(T("새 파일만 정리", "Only new files"), isOn: $m.settings.onlyNew).help(T("이 저장 폴더로 이미 정리한 파일은 건너뜁니다.", "Skips files already sorted into this folder."))
                             }
-                            GridRow { Toggle("파일 이름을 날짜_해상도_용량으로 바꾸기", isOn: $m.settings.rename).gridCellColumns(2) }
+                            GridRow { Toggle(T("파일 이름을 날짜_해상도_용량으로 바꾸기", "Rename files to date_resolution_size"), isOn: $m.settings.rename).gridCellColumns(2) }
                         }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }.padding(16)
             }
             Divider()
             HStack {
-                Text("예: \(example)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(T("예: \(example)", "Example: \(example)")).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button("미리보기") { m.preview() }.keyboardShortcut(.defaultAction).disabled(m.sources.isEmpty || m.settings.dest.isEmpty || m.settings.kinds.isEmpty)
+                Button(T("미리보기", "Preview")) { m.preview() }.keyboardShortcut(.defaultAction).disabled(m.sources.isEmpty || m.settings.dest.isEmpty || m.settings.kinds.isEmpty)
             }.padding(12)
         }
-        .alert("설정 저장", isPresented: $naming) {
-            TextField("이름", text: $name)
-            Button("저장") { if !name.isEmpty { m.saved[name] = m.settings } }
-            Button("취소", role: .cancel) {}
+        .alert(T("설정 저장", "Save Settings"), isPresented: $naming) {
+            TextField(T("이름", "Name"), text: $name)
+            Button(T("저장", "Save")) { if !name.isEmpty { m.saved[name] = m.settings } }
+            Button(T("취소", "Cancel"), role: .cancel) {}
         }
     }
 }
@@ -376,7 +376,7 @@ struct KindRow: View {
             Toggle(kind.title, isOn: $on)
             Spacer()
             let off = kind.exts.filter { m.settings.offExts.contains($0) }.count
-            Button(off == 0 ? kind.exts.prefix(3).joined(separator: ", ").uppercased() + "…" : "\(kind.exts.count - off)/\(kind.exts.count)개 확장자") { open = true }
+            Button(off == 0 ? kind.exts.prefix(3).joined(separator: ", ").uppercased() + "…" : T("\(kind.exts.count - off)/\(kind.exts.count)개 확장자", "\(kind.exts.count - off) of \(kind.exts.count) extensions")) { open = true }
                 .buttonStyle(.link).disabled(!on)
                 .popover(isPresented: $open) {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(80), alignment: .leading), count: 3), alignment: .leading) {
@@ -405,9 +405,9 @@ struct FolderTable: View {
         let files = entries.filter { $0.folder == picked }.map { (item: $0.item, url: url($0)) }
         let all = files.map(\.url)
         Table(rows, selection: $picked) {
-            TableColumn("폴더") { Text($0.folder.isEmpty ? "저장할 폴더" : $0.folder.replacingOccurrences(of: "/", with: " / ")) }
-            TableColumn("파일") { Text($0.count.formatted()).monospacedDigit() }.width(80)
-            TableColumn("용량") { Text(bytes($0.bytes)).monospacedDigit() }.width(100)
+            TableColumn(T("폴더", "Folder")) { Text($0.folder.isEmpty ? T("저장할 폴더", "Save to") : $0.folder.replacingOccurrences(of: "/", with: " / ")) }
+            TableColumn(T("파일", "Files")) { Text($0.count.formatted()).monospacedDigit() }.width(80)
+            TableColumn(T("용량", "Size")) { Text(bytes($0.bytes)).monospacedDigit() }.width(100)
         }
         .onAppear { picked = picked ?? rows.first?.id }
         .onChange(of: rows.map(\.id)) { _, ids in if !ids.contains(picked ?? "") { picked = ids.first } }
@@ -419,12 +419,12 @@ struct FolderTable: View {
                 Text(peekHint).font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 if let rename, let person, person != Faces.others {
-                    Button("인물 이름 바꾸기…") { name = person; naming = true }
-                        .alert("\(person)의 이름", isPresented: $naming) {
-                            TextField("이름", text: $name)
-                            Button("바꾸기") { rename(person, name); picked = nil }
-                            Button("취소", role: .cancel) {}
-                        } message: { Text("다른 인물과 같은 이름을 넣으면 한 폴더로 합쳐집니다.") }
+                    Button(T("인물 이름 바꾸기…", "Rename Person…")) { name = person; naming = true }
+                        .alert(T("\(person)의 이름", "Name for \(person)"), isPresented: $naming) {
+                            TextField(T("이름", "Name"), text: $name)
+                            Button(T("바꾸기", "Rename")) { rename(person, name); picked = nil }
+                            Button(T("취소", "Cancel"), role: .cancel) {}
+                        } message: { Text(T("다른 인물과 같은 이름을 넣으면 한 폴더로 합쳐집니다.", "Use the same name as another person to merge them into one folder.")) }
                 }
             }
         }
@@ -436,23 +436,24 @@ struct PlanView: View {
     let p: Plan
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("파일 \(p.entries.count.formatted())개, \(bytes(p.bytes))를 \(m.settings.move ? "이동" : "복사")합니다").font(.title2)
+            let n = p.entries.count.formatted(), b = bytes(p.bytes)
+            Text(m.settings.move ? T("파일 \(n)개, \(b)를 이동합니다", "Move \(n) files (\(b))") : T("파일 \(n)개, \(b)를 복사합니다", "Copy \(n) files (\(b))")).font(.title2)
             VStack(alignment: .leading, spacing: 4) {
-                if p.noFace > 0 { Text("얼굴을 알아볼 수 없는 사진과 사진이 아닌 파일 \(p.noFace.formatted())개는 원래 자리에 둡니다.") }
-                if p.already > 0 { Text("이미 정리한 파일 \(p.already.formatted())개는 건너뜁니다.") }
-                if !p.duplicates.isEmpty { Text("똑같은 파일 \(p.duplicates.count.formatted())개는 정리하지 않고 원래 자리에 둡니다.") }
-                if !p.cloudOnly.isEmpty { Text("iCloud에만 있는 파일 \(p.cloudOnly.count.formatted())개는 건너뜁니다.") }
-                if !p.errors.isEmpty { Text("읽지 못한 폴더가 \(p.errors.count)개 있습니다: \(p.errors[0])").foregroundStyle(.orange) }
-                if p.tooFine { Text("파일이 한두 개뿐인 폴더가 많습니다. 분류 기준을 줄여 보세요.").foregroundStyle(.orange) }
-                if p.need > p.free { Text("공간이 부족합니다. \(bytes(p.need))가 필요한데 \(bytes(p.free))만 남아 있습니다.").foregroundStyle(.red) }
+                if p.noFace > 0 { Text(T("얼굴을 알아볼 수 없는 사진과 사진이 아닌 파일 \(p.noFace.formatted())개는 원래 자리에 둡니다.", "\(p.noFace.formatted()) files without a clear face, or that aren't photos, stay where they are.")) }
+                if p.already > 0 { Text(T("이미 정리한 파일 \(p.already.formatted())개는 건너뜁니다.", "Skipping \(p.already.formatted()) files that were already sorted.")) }
+                if !p.duplicates.isEmpty { Text(T("똑같은 파일 \(p.duplicates.count.formatted())개는 정리하지 않고 원래 자리에 둡니다.", "\(p.duplicates.count.formatted()) identical files stay where they are.")) }
+                if !p.cloudOnly.isEmpty { Text(T("iCloud에만 있는 파일 \(p.cloudOnly.count.formatted())개는 건너뜁니다.", "Skipping \(p.cloudOnly.count.formatted()) files that are only in iCloud.")) }
+                if !p.errors.isEmpty { Text(T("읽지 못한 폴더가 \(p.errors.count)개 있습니다: \(p.errors[0])", "Couldn't read \(p.errors.count) folders: \(p.errors[0])")).foregroundStyle(.orange) }
+                if p.tooFine { Text(T("파일이 한두 개뿐인 폴더가 많습니다. 분류 기준을 줄여 보세요.", "Many folders would hold only one or two files. Try fewer sort options.")).foregroundStyle(.orange) }
+                if p.need > p.free { Text(T("공간이 부족합니다. \(bytes(p.need))가 필요한데 \(bytes(p.free))만 남아 있습니다.", "Not enough space. This needs \(bytes(p.need)), but only \(bytes(p.free)) is free.")).foregroundStyle(.red) }
             }.foregroundStyle(.secondary)
             FolderTable(rows: p.folders, entries: p.entries, url: { $0.item.url },
                         rename: { old, new in m.plan?.rename(person: old, to: new, m.settings) },
                         skip: { u in m.plan?.entries.removeAll { $0.item.url == u } })
             HStack {
-                Button("설정으로 돌아가기") { m.plan = nil }
+                Button(T("설정으로 돌아가기", "Back to Settings")) { m.plan = nil }
                 Spacer()
-                Button(m.settings.move ? "이동 시작" : "복사 시작") { m.start() }.keyboardShortcut(.defaultAction).disabled(p.entries.isEmpty || p.need > p.free)
+                Button(m.settings.move ? T("이동 시작", "Start Moving") : T("복사 시작", "Start Copying")) { m.start() }.keyboardShortcut(.defaultAction).disabled(p.entries.isEmpty || p.need > p.free)
             }
         }.padding(16)
     }
@@ -463,20 +464,20 @@ struct ResultView: View {
     let o: Outcome
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(o.cancelled ? "중간에 멈췄습니다" : "정리를 마쳤습니다").font(.title2)
-            Text("파일 \(o.done.count.formatted())개, \(bytes(o.bytes))를 정리했습니다." + (o.failed.isEmpty ? "" : " \(o.failed.count.formatted())개는 실패했습니다.")).foregroundStyle(.secondary)
+            Text(o.cancelled ? T("중간에 멈췄습니다", "Stopped partway") : T("정리를 마쳤습니다", "Done")).font(.title2)
+            Text(T("파일 \(o.done.count.formatted())개, \(bytes(o.bytes))를 정리했습니다.", "Sorted \(o.done.count.formatted()) files (\(bytes(o.bytes))).") + (o.failed.isEmpty ? "" : T(" \(o.failed.count.formatted())개는 실패했습니다.", " \(o.failed.count.formatted()) failed."))).foregroundStyle(.secondary)
             FolderTable(rows: o.folders, entries: o.done) { URL(fileURLWithPath: m.settings.dest).appendingPathComponent($0.folder).appendingPathComponent($0.name) }
             if !o.failed.isEmpty {
-                Text("실패한 파일").fontWeight(.medium)
+                Text(T("실패한 파일", "Failed files")).fontWeight(.medium)
                 List(Array(o.failed.enumerated()), id: \.offset) { _, f in
                     VStack(alignment: .leading) { Text((f.path as NSString).abbreviatingWithTildeInPath); Text(f.reason).foregroundStyle(.secondary) }
                 }.frame(height: 130)
             }
             HStack {
-                Button("Finder에서 보기") { NSWorkspace.shared.open(URL(fileURLWithPath: m.settings.dest)) }
-                Button("CSV로 저장…") { m.exportCSV() }
+                Button(T("Finder에서 보기", "Show in Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: m.settings.dest)) }
+                Button(T("CSV로 저장…", "Save as CSV…")) { m.exportCSV() }
                 Spacer()
-                Button("완료") { m.outcome = nil }.keyboardShortcut(.defaultAction)
+                Button(T("완료", "Done")) { m.outcome = nil }.keyboardShortcut(.defaultAction)
             }
         }.padding(16)
     }
@@ -484,7 +485,7 @@ struct ResultView: View {
 
 // MARK: - 열기와 미리보기
 
-let peekHint = "더블클릭하면 열리고, 세 손가락으로 탭하거나 스페이스바를 누르면 미리보기가 나옵니다."
+var peekHint: String { T("더블클릭하면 열리고, 세 손가락으로 탭하거나 스페이스바를 누르면 미리보기가 나옵니다.", "Double-click to open. Tap with three fingers or press Space to preview.") }
 
 /// 사진 위에서 더블클릭, 세 손가락 탭, 스페이스바를 쓰면 그 사진을 열거나 미리본다.
 @MainActor final class Peek: ObservableObject {
@@ -544,10 +545,10 @@ struct PeekLayer: NSViewRepresentable {
 extension View {
     func canOpen(_ url: URL, among list: [URL], skip: ((URL) -> Void)? = nil, undoClick: @escaping () -> Void = {}) -> some View {
         overlay(PeekLayer(url: url, list: list, undoClick: undoClick)).help(url.path).contextMenu {
-            Button("열기") { NSWorkspace.shared.open(url) }
-            Button("미리보기") { Peek.shared.list = list; Peek.shared.url = url }
-            Button("Finder에서 보기") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            if let skip { Button("이번 정리에서 빼기") { skip(url) } }
+            Button(T("열기", "Open")) { NSWorkspace.shared.open(url) }
+            Button(T("미리보기", "Preview")) { Peek.shared.list = list; Peek.shared.url = url }
+            Button(T("Finder에서 보기", "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            if let skip { Button(T("이번 정리에서 빼기", "Leave Out of This Run")) { skip(url) } }
         }
     }
 }
@@ -604,7 +605,7 @@ struct PhotoCell: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(f.url.lastPathComponent), \(trash ? "휴지통으로 보냄" : "남김")")
+        .accessibilityLabel("\(f.url.lastPathComponent), \(trash ? T("휴지통으로 보냄", "to Trash") : T("남김", "keep"))")
         .canOpen(f.url, among: all, undoClick: toggle)
         .task(id: f.url) { image = await Thumbs.load(f.url) }
     }
@@ -618,14 +619,14 @@ struct TrashBar: View {
     var body: some View {
         Divider()
         HStack {
-            VStack(alignment: .leading) { Text("사진을 누르면 남길지 휴지통으로 보낼지 바뀝니다."); Text(peekHint) }.font(.callout).foregroundStyle(.secondary)
+            VStack(alignment: .leading) { Text(T("사진을 누르면 남길지 휴지통으로 보낼지 바뀝니다.", "Click a photo to switch between keeping it and sending it to the Trash.")); Text(peekHint) }.font(.callout).foregroundStyle(.secondary)
             Spacer()
-            Button("선택한 \(files.count.formatted())장을 휴지통으로 (\(bytes(files.reduce(0) { $0 + $1.size })))") { ask = true }.disabled(files.isEmpty)
+            Button(T("선택한 \(files.count.formatted())장을 휴지통으로 (\(bytes(files.reduce(0) { $0 + $1.size })))", "Move \(files.count.formatted()) Selected to Trash (\(bytes(files.reduce(0) { $0 + $1.size })))")) { ask = true }.disabled(files.isEmpty)
         }
         .padding(12)
-        .confirmationDialog("사진 \(files.count.formatted())장을 휴지통으로 옮길까요?", isPresented: $ask) {
-            Button("휴지통으로 옮기기", role: .destructive) { m.trash(files, groups: groups) }
-        } message: { Text("휴지통을 비우기 전까지 되돌릴 수 있습니다.") }
+        .confirmationDialog(T("사진 \(files.count.formatted())장을 휴지통으로 옮길까요?", "Move \(files.count.formatted()) photos to the Trash?"), isPresented: $ask) {
+            Button(T("휴지통으로 옮기기", "Move to Trash"), role: .destructive) { m.trash(files, groups: groups) }
+        } message: { Text(T("휴지통을 비우기 전까지 되돌릴 수 있습니다.", "You can get them back until you empty the Trash.")) }
     }
 }
 
@@ -638,23 +639,23 @@ struct SimilarView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("기준", selection: $loose) { Text("크기·화질만 다른 사진").tag(false); Text("조금 다른 사진까지").tag(true) }.pickerStyle(.segmented).fixedSize()
+                Picker(T("기준", "Match"), selection: $loose) { Text(T("크기·화질만 다른 사진", "Same photo, different size")).tag(false); Text(T("조금 다른 사진까지", "Also slightly different")).tag(true) }.pickerStyle(.segmented).fixedSize()
                 Spacer()
-                Button("비슷한 사진 찾기") { m.findSimilar(loose: loose) }.keyboardShortcut(.defaultAction).disabled(m.sources.isEmpty)
+                Button(T("비슷한 사진 찾기", "Find Similar Photos")) { m.findSimilar(loose: loose) }.keyboardShortcut(.defaultAction).disabled(m.sources.isEmpty)
             }.padding(12)
             if let g = m.groups {
-                if g.isEmpty { ContentUnavailableView("비슷한 사진이 없습니다", systemImage: "checkmark.circle") } else {
+                if g.isEmpty { ContentUnavailableView(T("비슷한 사진이 없습니다", "No similar photos"), systemImage: "checkmark.circle") } else {
                     let rest = g.flatMap { $0.dropFirst() }
                     HStack {
-                        Text("비슷한 사진 \(g.count.formatted())묶음. 맨 왼쪽이 가장 큰 사진입니다.").foregroundStyle(.secondary)
+                        Text(T("비슷한 사진 \(g.count.formatted())묶음. 맨 왼쪽이 가장 큰 사진입니다.", "\(g.count.formatted()) groups of similar photos. The largest is on the left.")).foregroundStyle(.secondary)
                         Spacer()
-                        Button("가장 큰 사진만 남기고 모두 휴지통으로") { askAll = true }.buttonStyle(.borderedProminent)
+                        Button(T("가장 큰 사진만 남기고 모두 휴지통으로", "Keep Largest, Trash the Rest")) { askAll = true }.buttonStyle(.borderedProminent)
                     }
                     .padding(.horizontal, 12).padding(.bottom, 12)
-                    .confirmationDialog("묶음마다 맨 왼쪽 사진만 남기고 \(rest.count.formatted())장을 휴지통으로 옮길까요?", isPresented: $askAll) {
-                        Button("휴지통으로 옮기기", role: .destructive) { m.trash(rest, groups: g) }
+                    .confirmationDialog(T("묶음마다 맨 왼쪽 사진만 남기고 \(rest.count.formatted())장을 휴지통으로 옮길까요?", "Keep the leftmost photo in each group and move \(rest.count.formatted()) photos to the Trash?"), isPresented: $askAll) {
+                        Button(T("휴지통으로 옮기기", "Move to Trash"), role: .destructive) { m.trash(rest, groups: g) }
                     } message: {
-                        Text("직접 고른 것과 상관없이 나머지를 모두 옮깁니다. 휴지통을 비우기 전까지 되돌릴 수 있습니다.\n\"조금 다른 사진까지\"로 찾았다면 다른 사진이 섞여 있을 수 있으니 먼저 훑어보세요.")
+                        Text(T("직접 고른 것과 상관없이 나머지를 모두 옮깁니다. 휴지통을 비우기 전까지 되돌릴 수 있습니다.\n\"조금 다른 사진까지\"로 찾았다면 다른 사진이 섞여 있을 수 있으니 먼저 훑어보세요.", "This moves all the rest, whatever you picked by hand. You can get them back until you empty the Trash.\nIf you searched with \"Also slightly different\", some groups may hold different photos, so look through them first."))
                     }
                     Divider()
                     ScrollView {
@@ -670,7 +671,7 @@ struct SimilarView: View {
                     TrashBar(m: m, files: m.similarToTrash, groups: g)
                 }
             } else {
-                ContentUnavailableView("비슷한 사진 찾기", systemImage: "photo.on.rectangle", description: Text("같은 사진을 묶어 보여주고, 남길 사진을 고르게 합니다.\n사진 3만 장에 2~3분쯤 걸립니다."))
+                ContentUnavailableView(T("비슷한 사진 찾기", "Find Similar Photos"), systemImage: "photo.on.rectangle", description: Text(T("같은 사진을 묶어 보여주고, 남길 사진을 고르게 합니다.\n사진 3만 장에 2~3분쯤 걸립니다.", "Groups copies of the same photo so you can pick which to keep.\nAbout 2–3 minutes for 30,000 photos.")))
             }
         }
     }
@@ -682,16 +683,16 @@ struct SmallView: View {
     @ObservedObject var m: Model
     @AppStorage("smallLong") private var long = 640
     @AppStorage("smallShort") private var short = 480
-    static let examples: [(Int, Int, String)] = [
-        (320, 240, "아주 작은 썸네일"), (640, 480, "웹에서 받은 작은 사진"), (1280, 720, "HD, 메신저로 줄여 보낸 사진"), (1920, 1080, "Full HD, 일반 모니터 화면 크기"),
-    ]
+    static var examples: [(Int, Int, String)] { [
+        (320, 240, T("아주 작은 썸네일", "Tiny thumbnails")), (640, 480, T("웹에서 받은 작은 사진", "Small images saved from the web")), (1280, 720, T("HD, 메신저로 줄여 보낸 사진", "HD, photos shrunk by chat apps")), (1920, 1080, T("Full HD, 일반 모니터 화면 크기", "Full HD, a typical monitor")),
+    ] }
     var body: some View {
         let all = m.photos ?? []
         let hit = all.filter { isSmall($0, long, short) }
         let urls = hit.map(\.url)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("이 크기 이하인 사진을 찾습니다").fontWeight(.medium)
+                Text(T("이 크기 이하인 사진을 찾습니다", "Find photos this size or smaller")).fontWeight(.medium)
                 ForEach(Self.examples, id: \.0) { e in
                     HStack {
                         Button { long = e.0; short = e.1 } label: {
@@ -699,24 +700,24 @@ struct SmallView: View {
                         }.buttonStyle(.plain)
                         Text(e.2).foregroundStyle(.secondary)
                         Spacer()
-                        if m.photos != nil { Text("\(all.filter { isSmall($0, e.0, e.1) }.count.formatted())장").monospacedDigit() }
+                        if m.photos != nil { Text(T("\(all.filter { isSmall($0, e.0, e.1) }.count.formatted())장", "\(all.filter { isSmall($0, e.0, e.1) }.count.formatted())")).monospacedDigit() }
                     }
                 }
                 HStack {
-                    Text("직접 입력")
-                    TextField("가로", value: $long, format: .number.grouping(.never)).frame(width: 64)
+                    Text(T("직접 입력", "Custom"))
+                    TextField(T("가로", "Width"), value: $long, format: .number.grouping(.never)).frame(width: 64)
                     Text("×")
-                    TextField("세로", value: $short, format: .number.grouping(.never)).frame(width: 64)
-                    Text("세로로 찍은 사진도 같은 기준으로 찾습니다.").foregroundStyle(.secondary)
+                    TextField(T("세로", "Height"), value: $short, format: .number.grouping(.never)).frame(width: 64)
+                    Text(T("세로로 찍은 사진도 같은 기준으로 찾습니다.", "Portrait photos are matched the same way.")).foregroundStyle(.secondary)
                     Spacer()
-                    Button("사진 찾기") { m.findPhotos() }.keyboardShortcut(.defaultAction).disabled(m.sources.isEmpty)
+                    Button(T("사진 찾기", "Find Photos")) { m.findPhotos() }.keyboardShortcut(.defaultAction).disabled(m.sources.isEmpty)
                 }
             }.padding(16)
             Divider()
             if m.photos == nil {
-                ContentUnavailableView("작은 사진 정리", systemImage: "photo", description: Text("폴더를 추가하고 사진 찾기를 누르세요.\n휴지통으로 보내기 전에 먼저 보여드립니다."))
+                ContentUnavailableView(T("작은 사진 정리", "Clean Up Small Photos"), systemImage: "photo", description: Text(T("폴더를 추가하고 사진 찾기를 누르세요.\n휴지통으로 보내기 전에 먼저 보여드립니다.", "Add a folder and click Find Photos.\nYou'll see them before anything goes to the Trash.")))
             } else if hit.isEmpty {
-                ContentUnavailableView("이 크기 이하인 사진이 없습니다", systemImage: "checkmark.circle")
+                ContentUnavailableView(T("이 크기 이하인 사진이 없습니다", "No photos this small"), systemImage: "checkmark.circle")
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
@@ -731,12 +732,26 @@ struct SmallView: View {
 
 // MARK: - 앱
 
+/// 설정 창(⌘,)에서 화면 언어를 고른다. 고르면 창이 바로 그 언어로 바뀐다.
+struct LanguageSettings: View {
+    @AppStorage(Lang.key) private var language = Lang.auto.rawValue
+    var body: some View {
+        Form {
+            Picker(T("언어", "Language"), selection: Binding(get: { Lang(rawValue: language) ?? .auto }, set: { Lang.choice = $0; language = $0.rawValue })) {
+                ForEach(Lang.allCases) { Text($0.name).tag($0) }
+            }
+            Text(T("메뉴 막대의 메뉴는 앱을 다시 열면 바뀝니다.", "Menu bar menus change the next time you open the app.")).font(.callout).foregroundStyle(.secondary)
+        }
+        .padding(20).frame(width: 380)
+    }
+}
+
 final class Delegate: NSObject, NSApplicationDelegate {
     static weak var model: Model?
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
     @MainActor func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         guard let m = Self.model, m.busy else { return .terminateNow }
-        m.message = "작업 중입니다. 먼저 멈추기를 누른 뒤 종료하세요."
+        m.message = T("작업 중입니다. 먼저 멈추기를 누른 뒤 종료하세요.", "FileTidy is still working. Click Stop first, then quit.")
         return .terminateCancel
     }
 }
@@ -747,8 +762,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
 struct FileTidyApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
     @StateObject private var m = Model()
+    @AppStorage(Lang.key) private var language = Lang.auto.rawValue
     var body: some Scene {
-        Window("파일 정리", id: "main") { ContentView(m: m).onAppear { Delegate.model = m } }
+        Window("FileTidy", id: "main") { ContentView(m: m).id(language).onAppear { Delegate.model = m } }
             .defaultSize(width: 980, height: 760)
+        SwiftUI.Settings { LanguageSettings().id(language) }
     }
 }

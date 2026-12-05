@@ -17,6 +17,6 @@ fi
 mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
 cp Info.plist "$A/Contents/"
 cp build/AppIcon.icns "$A/Contents/Resources/"
-swiftc $FLAGS Core.swift Faces.swift App.swift -o "$A/Contents/MacOS/FileTidy"
+swiftc $FLAGS Lang.swift Core.swift Faces.swift App.swift -o "$A/Contents/MacOS/FileTidy"
 codesign --force --sign - "$A"
 echo "built $A"

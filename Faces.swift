@@ -9,7 +9,7 @@ struct Face { var v: [Float]; var quality: Float }
 struct Person: Codable { var name: String; var v: [Float] }
 
 enum Faces {
-    static let others = "기타 인물"
+    static var others: String { T("기타 인물", "Other people") }
     private static let size = 128
     private static let sameFace: Float = 0.86, samePerson: Float = 0.93, minPhotos = 3
     private static let lock = NSLock()
@@ -78,7 +78,7 @@ enum Faces {
 
     /// 사진마다 인물 이름을 붙이고, 새로 찾은 인물을 더한 목록을 돌려준다. 얼굴이 없으면 이름도 없다.
     static func name(_ items: inout [FileItem], known: [Person], taken: Set<String>, job: Job) throws -> [Person] {
-        guard available else { throw Failure("이 macOS에서는 인물별 분류를 쓸 수 없습니다. 분류 기준에서 인물을 꺼 주세요.") }
+        guard available else { throw Failure(T("이 macOS에서는 인물별 분류를 쓸 수 없습니다. 분류 기준에서 인물을 꺼 주세요.", "Sorting by people isn't available on this version of macOS. Turn off People in Sort by.")) }
         let photos = items.indices.filter { items[$0].kind == .photo }, list = items
         var done = 0
         DispatchQueue.concurrentPerform(iterations: photos.count) { n in
@@ -89,7 +89,7 @@ enum Faces {
                 lock.withLock { cache[key] = .some(face) }
             }
             let c = lock.withLock { done += 1; return done }
-            job.progress("얼굴 확인하는 중… \(c)/\(photos.count)", c, of: photos.count)
+            job.progress(T("얼굴 확인하는 중… \(c)/\(photos.count)", "Checking faces… \(c)/\(photos.count)"), c, of: photos.count)
         }
         if job.cancelled { throw CancellationError() }
         let found = photos.compactMap { i -> (Int, Face)? in
@@ -111,7 +111,7 @@ enum Faces {
         for g in groups.values.sorted(by: { ($0.count, $1[0]) > ($1.count, $0[0]) }) {
             var name = others
             if g.count >= minPhotos {
-                repeat { name = String(format: "인물 %03d", number); number += 1 } while used.contains(name)
+                repeat { name = String(format: T("인물 %03d", "Person %03d"), number); number += 1 } while used.contains(name)
                 used.insert(name)
                 people.append(Person(name: name, v: unit(g.dropFirst().reduce(new[g[0]].1.v) { vDSP.add($0, new[$1].1.v) })))
             }

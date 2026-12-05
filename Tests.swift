@@ -26,6 +26,10 @@ func picture(_ path: String, _ w: Int, _ h: Int, seed: Int, quality: Double = 0.
 
 @main struct Tests {
     static func main() throws {
+        Lang.forced = .en
+        let en = FileItem(url: URL(fileURLWithPath: "/a.jpg"), size: 3_000_000, modified: Date(), kind: .photo, width: 4000, height: 3000)
+        check(Settings().folder(for: en) == "Photos/4K and up", "영어로 고르면 폴더 이름도 영어", Settings().folder(for: en))
+        Lang.forced = .ko // 폴더 이름을 한국어로 확인한다
         let base = realPath(NSTemporaryDirectory()) + "/filetidy-test-\(getpid())"
         Store.root = URL(fileURLWithPath: base + "/store")
         let src = base + "/원본", out = base + "/정리"

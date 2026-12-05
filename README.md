@@ -1,74 +1,78 @@
-# FileTidy (파일 정리)
+# FileTidy
 
-**한국어** | [English](README.en.md)
+**English** | [한국어](README.ko.md)
 
-파일과 사진을 종류, 해상도, 용량, 날짜별 폴더로 정리하는 macOS 앱입니다. 비슷한 사진과 작은 사진을 찾아 휴지통으로 옮길 수도 있습니다.
+A macOS app that organizes files and photos into folders by type, resolution, size, date or person. It can also find similar photos and small photos and move them to the Trash. The app is in English and Korean.
 
-![파일 정리 화면](docs/organize.png)
+![The organize screen](docs/organize-en.png)
 
-## 왜 만들었나
+## Why I made it
 
-사진과 동영상이 여러 폴더에 수만 개씩 쌓여서, 종류와 크기별로 나누는 작업을 스크립트로 해 왔습니다. 정리할 때마다 스크립트를 고치는 대신, 폴더와 기준만 고르면 실행하고 결과까지 보여주는 앱을 구상했습니다.
+I had tens of thousands of photos and videos piled up across many folders, and I'd been sorting them by type and size with scripts. Instead of editing a script every time, I wanted an app where I pick the folders and the rules, run it, and see the result.
 
-## 기능
+## Features
 
-### 파일 정리
-- 사진, 동영상, 문서, 음악, 압축·설치 파일 중에서 고르거나 확장자를 직접 입력합니다.
-- 종류, 해상도, 용량, 날짜, 인물을 원하는 순서로 조합해 폴더를 나눕니다.
-- **인물**을 고르면 같은 얼굴이 나온 사진끼리 `인물 001`, `인물 002` 폴더로 묶습니다. 이름은 미리보기에서 바꿀 수 있습니다. 얼굴을 알아볼 수 없는 사진은 건너뜁니다.
-- 실행하기 전에 폴더별 파일 수와 용량을 미리 보여줍니다.
-- 이미 정리한 파일은 건너뛰고 새 파일만 정리할 수 있습니다.
-- 내용이 똑같은 파일은 하나만 정리하고, 나머지는 원래 자리에 둡니다.
-- 자주 쓰는 설정을 저장하고, 결과를 CSV로 내보냅니다.
+### Organize Files
+- Choose photos, videos, documents, music, or archives and installers, or type in your own file extensions.
+- Split files into folders by type, resolution, size, date and person, in any order.
+- **People** groups photos that show the same face into folders named `Person 001`, `Person 002` and so on. You can rename them in the preview. Photos without a clear face are skipped.
+- See the number and size of files per folder before anything happens.
+- Skip files you've already organized and handle only new ones.
+- Organize only one copy of identical files. The others stay where they are.
+- Save settings you use often, and export the result as CSV.
 
-### 비슷한 사진
-크기나 화질만 다른 같은 사진을 묶어 보여줍니다. 가장 큰 사진을 남기고, 휴지통으로 보낼 사진을 직접 고르거나 **가장 큰 사진만 남기고 모두 휴지통으로** 버튼으로 한 번에 정리합니다.
+### Similar Photos
+Groups copies of the same photo that differ only in size or quality. The largest one is kept, and you choose which ones go to the Trash. To clean up every group at once, click **Keep Largest, Trash the Rest**.
 
-![비슷한 사진 화면](docs/similar.png)
+![The similar photos screen](docs/similar-en.png)
 
-### 작은 사진
-320×240, 640×480, HD, Full HD 또는 직접 입력한 크기 이하인 사진을 찾아 휴지통으로 옮깁니다.
+### Small Photos
+Finds photos no larger than 320×240, 640×480, HD, Full HD or a size you enter, and moves them to the Trash.
 
-### 열기와 미리보기
-어느 메뉴에서든 결과에 나온 사진을 더블클릭하면 열립니다. 세 손가락으로 탭하거나 마우스를 올리고 스페이스바를 누르면 미리보기가 나옵니다.
+### Open and preview
+In any menu, double-click a photo in the results to open it. Tap it with three fingers, or point at it and press Space, to preview it with Quick Look.
 
-## 안전장치
+## Language
 
-- 기본값은 원본이 남는 **복사**입니다.
-- 같은 이름의 파일이 있어도 덮어쓰지 않습니다.
-- 사진은 바로 지우지 않고, 확인을 받은 뒤 휴지통으로 옮깁니다.
-- 비슷한 사진은 묶음마다 최소 한 장을 남깁니다.
-- 다른 드라이브로 **이동**할 때는 복사된 내용이 원본과 같은지 확인한 뒤 원본을 지웁니다.
-- 마지막 작업을 되돌릴 수 있습니다. 휴지통을 비우면 버린 사진은 되돌릴 수 없습니다.
+The app follows your Mac's language: Korean on a Korean Mac, English everywhere else. To pick one yourself, open **FileTidy → Settings…** (⌘,) and choose English or 한국어. Folder names the app creates, such as `Photos` or `사진`, follow the same setting.
 
-중요한 파일은 백업해 두고, 처음에는 작은 폴더로 시험해 보세요.
+## Safety
 
-## 설치
+- The default is **copy**, which keeps your originals.
+- Existing files with the same name are never overwritten.
+- Photos aren't deleted right away. They go to the Trash after you confirm.
+- At least one photo is kept in every group of similar photos.
+- When you **move** files to another drive, the original is deleted only after the copy is confirmed to be identical.
+- You can undo the last operation. Once you empty the Trash, photos in it can't be restored.
 
-Apple Silicon 맥과 macOS 14 이상이 필요합니다. 지금까지는 macOS 27에서만 시험했습니다.
+Back up important files, and try a small folder first.
 
-1. [릴리스](https://github.com/taeStyle/FileTidy/releases/latest)에서 zip 파일을 받아 압축을 풀고, `FileTidy.app`을 응용 프로그램 폴더로 옮깁니다.
-2. 앱을 엽니다. Apple 인증서로 서명하지 않아서 macOS가 막을 수 있습니다. 그때는 **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 누릅니다.
-3. 폴더 접근을 허용할지 물으면 허용합니다.
+## Install
 
-## 알아 둘 점
+You need an Apple Silicon Mac with macOS 14 or later. So far it has only been tested on macOS 27.
 
-- 촬영 날짜가 없는 파일은 수정 날짜를 씁니다.
-- MKV, WebM 같은 일부 동영상은 해상도를 읽지 못해 "해상도 모름" 폴더로 들어갈 수 있습니다.
-- iCloud에만 있고 맥에 내려받지 않은 파일은 건너뜁니다.
-- 파일을 외부로 보내지 않으며, 네트워크 기능이 없습니다.
-- 인물 분류는 얼굴이 비슷한지만 비교하고, 누구인지는 찾지 않습니다. 다음에도 같은 폴더로 보내려고 인물별 얼굴 특징을 맥의 `~/Library/Application Support/FileTidy/people-*.json`에 저장합니다. 지우면 기억도 지워집니다.
-- 인물 분류는 Apple이 공개하지 않은 macOS 기능을 써서, macOS 업데이트 후 작동하지 않을 수 있습니다.
+1. Download the zip file from [Releases](https://github.com/taeStyle/FileTidy/releases/latest), unzip it, and move `FileTidy.app` to your Applications folder.
+2. Open the app. It isn't signed with an Apple certificate, so macOS may block it. If it does, go to **System Settings → Privacy & Security** and click **Open Anyway**.
+3. If macOS asks whether to allow access to a folder, allow it.
 
-## 직접 빌드하기
+## Good to know
 
-Xcode 명령어 도구가 필요합니다.
+- Files without a capture date use their modification date.
+- The resolution of some videos, such as MKV and WebM, may not be readable. Those go into an "Unknown resolution" folder.
+- Files that are only in iCloud and not downloaded to your Mac are skipped.
+- The app doesn't send your files anywhere and has no network features.
+- Sorting by person only compares how similar faces are. It doesn't find out who they are. To use the same folder next time, the app saves each person's face features on your Mac in `~/Library/Application Support/FileTidy/people-*.json`. Delete those files to make it forget.
+- Sorting by person relies on a macOS feature that Apple doesn't document, so a macOS update could break it.
+
+## Build it yourself
+
+You need the Xcode command line tools.
 
 ```bash
-./build.sh   # build/FileTidy.app 을 만듭니다
-./test.sh    # 연습용 파일로 핵심 기능을 시험합니다
+./build.sh   # creates build/FileTidy.app
+./test.sh    # tests the core features on practice files
 ```
 
 ---
 
-[Claude Code](https://claude.com/claude-code)와 함께 만들었습니다.
+Built with [Claude Code](https://claude.com/claude-code).

@@ -16,12 +16,12 @@ enum Kind: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .photo: return "사진"
-        case .video: return "동영상"
-        case .document: return "문서"
-        case .audio: return "음악"
-        case .archive: return "압축·설치 파일"
-        case .custom: return "기타"
+        case .photo: return T("사진", "Photos")
+        case .video: return T("동영상", "Videos")
+        case .document: return T("문서", "Documents")
+        case .audio: return T("음악", "Music")
+        case .archive: return T("압축·설치 파일", "Archives & Installers")
+        case .custom: return T("기타", "Other")
         }
     }
     var exts: [String] {
@@ -42,11 +42,11 @@ enum Criterion: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .person: return "인물"
-        case .kind: return "종류"
-        case .resolution: return "해상도"
-        case .size: return "용량"
-        case .date: return "날짜"
+        case .person: return T("인물", "People")
+        case .kind: return T("종류", "Type")
+        case .resolution: return T("해상도", "Resolution")
+        case .size: return T("용량", "Size")
+        case .date: return T("날짜", "Date")
         }
     }
 }
@@ -85,7 +85,7 @@ struct Settings: Codable, Equatable {
             case .resolution: if f.kind.isMedia { parts.append(f.resolutionName) }
             case .size:
                 let t = sizeMB.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(Locale(identifier: "en_US")))
-                parts.append(Double(f.size) >= sizeMB * 1_000_000 ? "\(t)MB 이상" : "\(t)MB 미만")
+                parts.append(Double(f.size) >= sizeMB * 1_000_000 ? T("\(t)MB 이상", "\(t)MB and up") : T("\(t)MB 미만", "Under \(t)MB"))
             case .date: parts.append(Stamp.string(f.date, monthly ? "yyyy-MM" : "yyyy"))
             }
         }
@@ -144,11 +144,11 @@ struct FileItem: Identifiable, Hashable {
     var short: Int { min(width, height) }
     var resolutionName: String {
         switch long {
-        case 0: return "해상도 모름"
-        case 3840...: return "4K 이상"
+        case 0: return T("해상도 모름", "Unknown resolution")
+        case 3840...: return T("4K 이상", "4K and up")
         case 1920...: return "Full HD"
         case 1280...: return "HD"
-        default: return "HD 미만"
+        default: return T("HD 미만", "Under HD")
         }
     }
     static func == (a: FileItem, b: FileItem) -> Bool { a.url == b.url }
@@ -182,7 +182,7 @@ func scan(_ sources: [String], includeSub: Bool, excluding dest: String?, job: J
             if st.st_flags & 0x4000_0000 != 0 { out.cloudOnly.append(u); continue } // 읽으면 iCloud 에서 내려받게 되는 파일
             let m = Date(timeIntervalSince1970: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9)
             out.items.append(FileItem(url: u, size: Int64(st.st_size), modified: m, kind: kind))
-            job.progress("파일 찾는 중… \(out.items.count)개")
+            job.progress(T("파일 찾는 중… \(out.items.count)개", "Finding files… \(out.items.count)"))
         }
     }
     return out
@@ -209,7 +209,7 @@ func readDetails(_ items: inout [FileItem], job: Job) {
                 }
             }
             let n = lock.withLock { done += 1; return done }
-            job.progress("사진·동영상 정보 읽는 중… \(n)/\(total)", n, of: total)
+            job.progress(T("사진·동영상 정보 읽는 중… \(n)/\(total)", "Reading photo and video info… \(n)/\(total)"), n, of: total)
         }
     }
 }
@@ -241,7 +241,7 @@ func identicalGroups(_ files: [(url: URL, size: Int64)], job: Job) -> [[Int]] {
     for g in bySize {
         if job.cancelled { return [] }
         done += g.count
-        job.progress("똑같은 파일 찾는 중… \(done)/\(total)", done, of: total)
+        job.progress(T("똑같은 파일 찾는 중… \(done)/\(total)", "Looking for identical files… \(done)/\(total)"), done, of: total)
         for q in Dictionary(grouping: g, by: { digest(files[$0].url, limit: 65536) ?? "?\($0)" }).values where q.count > 1 {
             if files[q[0]].size <= 65536 { out.append(q); continue }
             out += Dictionary(grouping: q, by: { job.cancelled ? "?\($0)" : digest(files[$0].url) ?? "?\($0)" }).values.filter { $0.count > 1 }
@@ -296,7 +296,7 @@ final class Journal {
     init() throws {
         try FileManager.default.createDirectory(at: Store.journals, withIntermediateDirectories: true)
         url = Store.journals.appendingPathComponent(Stamp.string(Date(), "yyyyMMdd-HHmmss-SSS") + ".jsonl")
-        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw Failure("작업 기록 파일을 만들 수 없습니다.") }
+        guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw Failure(T("작업 기록 파일을 만들 수 없습니다.", "Couldn't create the undo log.")) }
         handle = try FileHandle(forWritingTo: url)
     }
     func add(_ s: Step) throws { try handle.write(contentsOf: JSONEncoder().encode(s) + Data([10])) }
@@ -350,13 +350,13 @@ func device(_ path: String) -> dev_t { var s = stat(); return stat(path, &s) == 
 func nameKey(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
 
 func makePlan(sources: [String], _ s: Settings, job: Job) throws -> Plan {
-    guard !sources.isEmpty else { throw Failure("정리할 폴더를 선택하세요.") }
-    guard !s.dest.isEmpty else { throw Failure("저장할 폴더를 선택하세요.") }
-    guard !s.kinds.isEmpty else { throw Failure("정리할 파일 종류를 하나 이상 선택하세요.") }
+    guard !sources.isEmpty else { throw Failure(T("정리할 폴더를 선택하세요.", "Choose a folder to organize.")) }
+    guard !s.dest.isEmpty else { throw Failure(T("저장할 폴더를 선택하세요.", "Choose a folder to save to.")) }
+    guard !s.kinds.isEmpty else { throw Failure(T("정리할 파일 종류를 하나 이상 선택하세요.", "Choose at least one file type.")) }
     let dest = realPath(s.dest)
     for src in sources {
-        guard FileManager.default.fileExists(atPath: src) else { throw Failure("폴더를 찾을 수 없습니다: \(src)") }
-        if realPath(src) == dest { throw Failure("저장할 폴더는 정리할 폴더와 달라야 합니다. 안에 새 폴더를 만들어 선택해도 됩니다.") }
+        guard FileManager.default.fileExists(atPath: src) else { throw Failure(T("폴더를 찾을 수 없습니다: \(src)", "Couldn't find the folder: \(src)")) }
+        if realPath(src) == dest { throw Failure(T("저장할 폴더는 정리할 폴더와 달라야 합니다. 안에 새 폴더를 만들어 선택해도 됩니다.", "The folder to save to must be different from the folder you're organizing. A new folder inside it works too.")) }
     }
     var found = scan(sources, includeSub: s.includeSub, excluding: dest, job: job, kindOf: s.kind)
     var plan = Plan(cloudOnly: found.cloudOnly, errors: found.errors)
@@ -390,7 +390,7 @@ func makePlan(sources: [String], _ s: Settings, job: Job) throws -> Plan {
     if s.rename || s.use.contains(.resolution) || s.use.contains(.date) { readDetails(&found.items, job: job) }
     if s.use.contains(.person) {
         // 예전에 만든 인물 폴더와 번호가 겹쳐 다른 사람이 섞이지 않게 한다
-        let dirs = FileManager.default.enumerator(atPath: dest)?.lazy.compactMap { ($0 as? String).map { ($0 as NSString).lastPathComponent.precomposedStringWithCanonicalMapping } }.filter { $0.hasPrefix("인물 ") }
+        let dirs = FileManager.default.enumerator(atPath: dest)?.lazy.compactMap { ($0 as? String).map { ($0 as NSString).lastPathComponent.precomposedStringWithCanonicalMapping } }.filter { $0.hasPrefix("인물 ") || $0.hasPrefix("Person ") }
         let all = found.items.count
         plan.people = try Faces.name(&found.items, known: Store.people(dest), taken: Set(dirs.map(Array.init) ?? []), job: job)
         found.items.removeAll { $0.person == nil }
@@ -456,7 +456,7 @@ func fileStamp(_ path: String) -> (size: Int64, modified: Double)? {
 
 func execute(_ plan: Plan, _ s: Settings, job: Job) throws -> Outcome {
     let fm = FileManager.default
-    if plan.need > plan.free { throw Failure("저장할 드라이브의 공간이 부족합니다.") }
+    if plan.need > plan.free { throw Failure(T("저장할 드라이브의 공간이 부족합니다.", "Not enough space on the destination drive.")) }
     try fm.createDirectory(atPath: s.dest, withIntermediateDirectories: true)
     let dest = realPath(s.dest), dev = device(dest)
     let journal = try Journal()
@@ -465,10 +465,10 @@ func execute(_ plan: Plan, _ s: Settings, job: Job) throws -> Outcome {
 
     for (i, e) in plan.entries.enumerated() {
         if job.cancelled { out.cancelled = true; break }
-        job.progress("\(s.move ? "이동" : "복사") 중… \(i + 1)/\(plan.entries.count)", i, of: plan.entries.count)
+        job.progress(s.move ? T("이동 중… \(i + 1)/\(plan.entries.count)", "Moving… \(i + 1)/\(plan.entries.count)") : T("복사 중… \(i + 1)/\(plan.entries.count)", "Copying… \(i + 1)/\(plan.entries.count)"), i, of: plan.entries.count)
         let src = e.item.url, dir = URL(fileURLWithPath: dest).appendingPathComponent(e.folder), dst = dir.appendingPathComponent(e.name)
         do {
-            guard let now = fileStamp(src.path), now.size == e.item.size else { throw Failure("미리보기 이후에 파일이 바뀌었거나 없어졌습니다.") }
+            guard let now = fileStamp(src.path), now.size == e.item.size else { throw Failure(T("미리보기 이후에 파일이 바뀌었거나 없어졌습니다.", "The file changed or disappeared after the preview.")) }
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             if s.move && device(src.path) == dev {
                 try fm.moveItem(at: src, to: dst) // 같은 이름이 있으면 덮어쓰지 않고 실패한다
@@ -477,15 +477,15 @@ func execute(_ plan: Plan, _ s: Settings, job: Job) throws -> Outcome {
                 let part = dir.appendingPathComponent(".filetidy-\(UUID().uuidString)")
                 do {
                     try fm.copyItem(at: src, to: part)
-                    guard fileStamp(part.path)?.size == e.item.size else { throw Failure("복사된 파일의 크기가 다릅니다.") }
-                    if s.move, !fm.contentsEqual(atPath: src.path, andPath: part.path) { throw Failure("복사된 내용이 원본과 다릅니다.") }
+                    guard fileStamp(part.path)?.size == e.item.size else { throw Failure(T("복사된 파일의 크기가 다릅니다.", "The copy is a different size.")) }
+                    if s.move, !fm.contentsEqual(atPath: src.path, andPath: part.path) { throw Failure(T("복사된 내용이 원본과 다릅니다.", "The copy doesn't match the original.")) }
                     try fm.moveItem(at: part, to: dst)
                 } catch { try? fm.removeItem(at: part); throw error }
             }
             let z = fileStamp(dst.path) ?? now
             do {
                 try journal.add(Step(action: s.move ? .move : .copy, from: src.path, to: dst.path, size: z.size, modified: z.modified, dest: dest))
-            } catch { out.failed.append((src.path, "정리했지만 기록하지 못해 되돌릴 수 없습니다.")); out.done.append(e); out.cancelled = true; break }
+            } catch { out.failed.append((src.path, T("정리했지만 기록하지 못해 되돌릴 수 없습니다.", "Sorted, but couldn't be logged, so it can't be undone."))); out.done.append(e); out.cancelled = true; break }
             if s.move && fm.fileExists(atPath: src.path) { try fm.removeItem(at: src) } // 다른 드라이브로 이동, 위에서 내용 확인함
             ledger[src.path] = Store.Seen(size: e.item.size, modified: e.item.modified.timeIntervalSince1970)
             out.done.append(e)
@@ -501,12 +501,12 @@ func moveToTrash(_ files: [FileItem], job: Job) throws -> Outcome {
     var out = Outcome()
     for (i, f) in files.enumerated() {
         if job.cancelled { out.cancelled = true; break }
-        job.progress("휴지통으로 옮기는 중… \(i + 1)/\(files.count)", i, of: files.count)
+        job.progress(T("휴지통으로 옮기는 중… \(i + 1)/\(files.count)", "Moving to Trash… \(i + 1)/\(files.count)"), i, of: files.count)
         do {
-            guard let now = fileStamp(f.url.path), now.size == f.size else { throw Failure("확인한 이후에 파일이 바뀌었거나 없어졌습니다.") }
+            guard let now = fileStamp(f.url.path), now.size == f.size else { throw Failure(T("확인한 이후에 파일이 바뀌었거나 없어졌습니다.", "The file changed or disappeared after you checked it.")) }
             var where_: NSURL?
             try FileManager.default.trashItem(at: f.url, resultingItemURL: &where_)
-            out.done.append(Entry(item: f, folder: "휴지통", name: f.url.lastPathComponent))
+            out.done.append(Entry(item: f, folder: T("휴지통", "Trash"), name: f.url.lastPathComponent))
             try journal.add(Step(action: .trash, from: f.url.path, to: where_?.path ?? "", size: now.size, modified: now.modified))
         } catch { out.failed.append((f.url.path, error.localizedDescription)) }
     }
@@ -516,20 +516,20 @@ func moveToTrash(_ files: [FileItem], job: Job) throws -> Outcome {
 // MARK: - 되돌리기
 
 func undoLast(job: Job) throws -> (restored: Int, failed: [(path: String, reason: String)]) {
-    guard let url = Journal.latest else { throw Failure("되돌릴 작업이 없습니다.") }
+    guard let url = Journal.latest else { throw Failure(T("되돌릴 작업이 없습니다.", "Nothing to undo.")) }
     let fm = FileManager.default, steps = Journal.read(url)
     var left: [Step] = [], failed: [(String, String)] = [], restored = 0, forget: [String: Set<String>] = [:], dirs = Set<String>()
     for (i, s) in steps.reversed().enumerated() {
         if job.cancelled { left.append(s); continue }
-        job.progress("되돌리는 중… \(i + 1)/\(steps.count)", i, of: steps.count)
+        job.progress(T("되돌리는 중… \(i + 1)/\(steps.count)", "Undoing… \(i + 1)/\(steps.count)"), i, of: steps.count)
         do {
-            guard let now = fileStamp(s.to) else { throw Failure("옮겨진 파일을 찾을 수 없습니다.") }
+            guard let now = fileStamp(s.to) else { throw Failure(T("옮겨진 파일을 찾을 수 없습니다.", "Couldn't find the moved file.")) }
             switch s.action {
             case .copy:
-                guard now.size == s.size, abs(now.modified - s.modified) < 2 else { throw Failure("정리한 뒤에 수정된 파일이라 그대로 뒀습니다.") }
+                guard now.size == s.size, abs(now.modified - s.modified) < 2 else { throw Failure(T("정리한 뒤에 수정된 파일이라 그대로 뒀습니다.", "Left alone because it was edited after sorting.")) }
                 try fm.trashItem(at: URL(fileURLWithPath: s.to), resultingItemURL: nil)
             case .move, .trash:
-                if fm.fileExists(atPath: s.from) { throw Failure("원래 자리에 같은 이름의 파일이 있습니다.") }
+                if fm.fileExists(atPath: s.from) { throw Failure(T("원래 자리에 같은 이름의 파일이 있습니다.", "A file with the same name is already in the original spot.")) }
                 try fm.createDirectory(atPath: (s.from as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
                 try fm.moveItem(atPath: s.to, toPath: s.from)
             }
@@ -553,9 +553,9 @@ func undoLast(job: Job) throws -> (restored: Int, failed: [(path: String, reason
 
 func csv(_ o: Outcome, dest: String) -> String {
     func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-    var rows = ["결과,원본,정리된 위치,크기(바이트),사유"]
-    rows += o.done.map { ["완료", q($0.item.url.path), q(dest + "/" + $0.folder + "/" + $0.name), String($0.item.size), ""].joined(separator: ",") }
-    rows += o.failed.map { ["실패", q($0.path), "", "", q($0.reason)].joined(separator: ",") }
+    var rows = [T("결과,원본,정리된 위치,크기(바이트),사유", "Result,Original,New location,Size (bytes),Reason")]
+    rows += o.done.map { [T("완료", "Done"), q($0.item.url.path), q(dest + "/" + $0.folder + "/" + $0.name), String($0.item.size), ""].joined(separator: ",") }
+    rows += o.failed.map { [T("실패", "Failed"), q($0.path), "", "", q($0.reason)].joined(separator: ",") }
     return "\u{FEFF}" + rows.joined(separator: "\n") + "\n"
 }
 
@@ -601,7 +601,7 @@ func similarGroups(_ input: [FileItem], loose: Bool, job: Job) -> [[FileItem]] {
             guard !job.cancelled, let p else { return }
             autoreleasepool { p[i] = look(items[i].url) }
             let c = lock.withLock { done += 1; return done }
-            job.progress("사진 비교 준비 중… \(c)/\(n)", c, of: n)
+            job.progress(T("사진 비교 준비 중… \(c)/\(n)", "Preparing to compare photos… \(c)/\(n)"), c, of: n)
         }
     }
     let idx = (0..<n).filter { looks[$0] != nil }, m = idx.count
@@ -611,7 +611,7 @@ func similarGroups(_ input: [FileItem], loose: Bool, job: Job) -> [[FileItem]] {
     flat.withUnsafeBufferPointer { f in
         for i in 0..<m where !taken[i] {
             if job.cancelled { return }
-            job.progress("비슷한 사진 찾는 중… \(i)/\(m)", i, of: m)
+            job.progress(T("비슷한 사진 찾는 중… \(i)/\(m)", "Finding similar photos… \(i)/\(m)"), i, of: m)
             var group = [i]
             for j in (i + 1)..<max(m, i + 1) where !taken[j] {
                 var d = 0
