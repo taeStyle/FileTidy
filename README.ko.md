@@ -2,6 +2,8 @@
 
 [English](README.md) | **한국어**
 
+**소개 페이지:** [itchworks.net/filetidy](https://itchworks.net/filetidy)
+
 파일과 사진을 종류, 해상도, 용량, 날짜별 폴더로 정리하는 macOS 앱입니다. 비슷한 사진과 작은 사진을 찾아 휴지통으로 옮길 수도 있습니다.
 
 ![파일 정리 화면](docs/organize.png)

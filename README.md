@@ -2,6 +2,8 @@
 
 **English** | [한국어](README.ko.md)
 
+**Website:** [itchworks.net/en/filetidy](https://itchworks.net/en/filetidy)
+
 A macOS app that organizes files and photos into folders by type, resolution, size, date or person. It can also find similar photos and small photos and move them to the Trash. The app is in English and Korean.
 
 ![The organize screen](docs/organize-en.png)
