@@ -75,6 +75,10 @@ Xcode 명령어 도구가 필요합니다.
 ./test.sh    # 연습용 파일로 핵심 기능을 시험합니다
 ```
 
+## 라이선스
+
+[MIT](LICENSE)
+
 ---
 
 [Claude Code](https://claude.com/claude-code)와 함께 만들었습니다.

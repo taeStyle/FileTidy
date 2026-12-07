@@ -75,6 +75,10 @@ You need the Xcode command line tools.
 ./test.sh    # tests the core features on practice files
 ```
 
+## License
+
+[MIT](LICENSE)
+
 ---
 
 Built with [Claude Code](https://claude.com/claude-code).
