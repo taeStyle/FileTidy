@@ -62,7 +62,7 @@ You need an Apple Silicon Mac with macOS 14 or later. So far it has only been te
 - Files without a capture date use their modification date.
 - The resolution of some videos, such as MKV and WebM, may not be readable. Those go into an "Unknown resolution" folder.
 - Files that are only in iCloud and not downloaded to your Mac are skipped.
-- The app doesn't send your files anywhere and has no network features.
+- The app doesn't send your files anywhere. It uses the internet only to check for new versions, and sends nothing but the app name and version.
 - Sorting by person only compares how similar faces are. It doesn't find out who they are. To use the same folder next time, the app saves each person's face features on your Mac in `~/Library/Application Support/FileTidy/people-*.json`. Delete those files to make it forget.
 - Sorting by person relies on a macOS feature that Apple doesn't document, so a macOS update could break it.
 
