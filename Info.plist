@@ -22,9 +22,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.4</string>
+	<string>1.5</string>
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>5</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSDesktopFolderUsageDescription</key>
@@ -35,5 +35,11 @@
 	<string>선택한 폴더의 파일을 정리합니다.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
 	<string>선택한 폴더의 파일을 정리합니다.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://itchworks.net/appcast/filetidy.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>dxkYRjxsW+pNEqg5Rd80WgDgp6BwhuZqtzyMOjLiABc=</string>
 </dict>
 </plist>

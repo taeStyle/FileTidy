@@ -763,9 +763,11 @@ struct FileTidyApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
     @StateObject private var m = Model()
     @AppStorage(Lang.key) private var language = Lang.auto.rawValue
+    init() { Updates.start() }
     var body: some Scene {
         Window("FileTidy", id: "main") { ContentView(m: m).id(language).onAppear { Delegate.model = m } }
             .defaultSize(width: 980, height: 760)
+            .commands { CommandGroup(after: .appInfo) { Button(Updates.title) { Updates.check() } } }
         SwiftUI.Settings { LanguageSettings().id(language) }
     }
 }

@@ -53,7 +53,7 @@ Back up important files, and try a small folder first.
 
 You need an Apple Silicon Mac with macOS 14 or later. So far it has only been tested on macOS 27.
 
-1. Download the zip file from [Releases](https://github.com/taeStyle/FileTidy/releases/latest), unzip it, and move `FileTidy.app` to your Applications folder.
+1. Download the DMG file from [Releases](https://github.com/taeStyle/FileTidy/releases/latest), open it, and drag `FileTidy.app` to the Applications folder. From then on the app tells you when a new version is out and can update itself.
 2. Open the app. It isn't signed with an Apple certificate, so macOS may block it. If it does, go to **System Settings → Privacy & Security** and click **Open Anyway**.
 3. If macOS asks whether to allow access to a folder, allow it.
 
